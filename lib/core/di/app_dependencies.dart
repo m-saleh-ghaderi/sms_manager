@@ -7,6 +7,7 @@ import '../../data/sources/sms_source.dart';
 import '../../data/sync/incoming_sms_handler.dart';
 import '../../data/sync/message_sync_service.dart';
 import '../../domain/repositories/message_repository.dart';
+import '../services/category_order_service.dart';
 import '../theme/theme_controller.dart';
 
 /// Lightweight dependency container for app-wide data services.
@@ -23,6 +24,7 @@ class AppDependencies {
     required this.syncService,
     required this.incomingSmsHandler,
     required this.themeController,
+    required this.categoryOrderService,
   });
 
   static AppDependencies? _instance;
@@ -30,6 +32,16 @@ class AppDependencies {
   /// Returns the shared [AppDependencies] singleton, creating it on demand.
   static AppDependencies get instance {
     return _instance ??= _createDefault();
+  }
+
+  /// Initializes [instance] and preloads persisted local preferences.
+  static Future<AppDependencies> init() async {
+    final deps = instance;
+    await Future.wait([
+      deps.themeController.load(),
+      deps.categoryOrderService.load(),
+    ]);
+    return deps;
   }
 
   static AppDependencies _createDefault() {
@@ -48,6 +60,7 @@ class AppDependencies {
       syncService: syncService,
     );
     final themeController = ThemeController();
+    final categoryOrderService = CategoryOrderService();
 
     return AppDependencies._(
       database: database,
@@ -58,6 +71,7 @@ class AppDependencies {
       syncService: syncService,
       incomingSmsHandler: incomingSmsHandler,
       themeController: themeController,
+      categoryOrderService: categoryOrderService,
     );
   }
 
@@ -69,4 +83,5 @@ class AppDependencies {
   final MessageSyncService syncService;
   final IncomingSmsHandler incomingSmsHandler;
   final ThemeController themeController;
+  final CategoryOrderService categoryOrderService;
 }

@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/services/category_order_service.dart';
 import '../../../../data/sync/message_sync_service.dart';
 import '../../../../domain/entities/category_count.dart';
 import '../../../../domain/repositories/message_repository.dart';
@@ -19,10 +20,12 @@ class HomePage extends StatefulWidget {
     super.key,
     this.repository,
     this.syncService,
+    this.categoryOrderService,
   });
 
   final IMessageRepository? repository;
   final MessageSyncService? syncService;
+  final CategoryOrderService? categoryOrderService;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -31,6 +34,8 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   late final IMessageRepository _repository;
   late final MessageSyncService _syncService;
+  late final CategoryOrderService _orderService;
+  late List<String> _categoryOrder;
 
   // Selected SIM card filter: null = all, 1 = SIM 1, 2 = SIM 2
   int? _selectedSim;
@@ -43,7 +48,37 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     _repository =
         widget.repository ?? AppDependencies.instance.messageRepository;
     _syncService = widget.syncService ?? AppDependencies.instance.syncService;
+    _orderService = widget.categoryOrderService ??
+        AppDependencies.instance.categoryOrderService;
+    _categoryOrder = _orderService.loadOrder();
+    if (!_orderService.isLoaded) {
+      _loadCategoryOrder();
+    }
     _syncInbox();
+  }
+
+  Future<void> _loadCategoryOrder() async {
+    await _orderService.load();
+    if (!mounted) return;
+    setState(() {
+      _categoryOrder = _orderService.loadOrder();
+    });
+  }
+
+  void _onCategoryReorder(int oldIndex, int newIndex) {
+    if (oldIndex == newIndex ||
+        oldIndex < 0 ||
+        newIndex < 0 ||
+        oldIndex >= _categoryOrder.length ||
+        newIndex >= _categoryOrder.length) {
+      return;
+    }
+
+    setState(() {
+      final moved = _categoryOrder.removeAt(oldIndex);
+      _categoryOrder.insert(newIndex, moved);
+    });
+    _orderService.saveOrder(_categoryOrder);
   }
 
   @override
@@ -246,10 +281,13 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                       unreadCount: count.unread,
                     );
                   }).toList();
+                  final orderedCategories =
+                      _orderService.applyOrder(categories, _categoryOrder);
 
                   return CategoryGrid(
-                    categories: categories,
+                    categories: orderedCategories,
                     selectedSim: _selectedSim,
+                    onReorder: _onCategoryReorder,
                   );
                 },
               ),
