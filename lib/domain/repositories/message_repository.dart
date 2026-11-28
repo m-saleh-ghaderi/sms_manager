@@ -6,6 +6,9 @@ import '../entities/message_entity.dart';
 /// Follows Dependency Inversion Principle (DIP):
 /// Presentation and sync layers depend on this interface rather than Drift directly.
 abstract interface class IMessageRepository {
+  /// Maximum number of pinned messages allowed within each category folder.
+  static const int maxPinnedPerCategory = 2;
+
   /// Returns the highest `smsId` stored in the local database, or `null` if empty.
   Future<int?> getLatestSmsId();
 
@@ -19,7 +22,7 @@ abstract interface class IMessageRepository {
   /// Watches total stored message count reactively.
   Stream<int> watchTotalCount({int? simSlot});
 
-  /// Watches the latest messages ordered by pinned status then date descending.
+  /// Watches the latest messages ordered by date descending.
   Stream<List<MessageEntity>> watchLatest({
     int? simSlot,
     int limit = 300,
@@ -27,7 +30,7 @@ abstract interface class IMessageRepository {
   });
 
   /// Watches messages belonging to [categoryId] (including virtual IDs like
-  /// `'recent'`, `'starred'`, `'pinned'`).
+  /// `'recent'` and `'starred'`).
   Stream<List<MessageEntity>> watchByCategory(
     String categoryId, {
     int? simSlot,
@@ -37,12 +40,6 @@ abstract interface class IMessageRepository {
 
   /// Watches starred messages.
   Stream<List<MessageEntity>> watchStarred({
-    int? simSlot,
-    String? searchQuery,
-  });
-
-  /// Watches pinned messages.
-  Stream<List<MessageEntity>> watchPinned({
     int? simSlot,
     String? searchQuery,
   });
@@ -81,7 +78,10 @@ abstract interface class IMessageRepository {
   Future<void> toggleStarred(int smsId, bool isStarred);
 
   /// Sets the pinned state for the message with [smsId].
-  Future<void> togglePinned(int smsId, bool isPinned);
+  ///
+  /// When [isPinned] is `true`, enforces [maxPinnedPerCategory] for the
+  /// message's `primaryCategory` and returns `false` if the limit is reached.
+  Future<bool> togglePinned(int smsId, bool isPinned);
 
   /// Marks the message with [smsId] as read locally.
   Future<void> markAsRead(int smsId);

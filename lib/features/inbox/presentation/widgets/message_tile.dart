@@ -7,7 +7,8 @@ import '../../../../domain/entities/message_entity.dart';
 /// Shared list tile displaying a persisted [MessageEntity].
 ///
 /// Supports unread indicator, dual-SIM badge, pin/star state toggles,
-/// consistent per-bank branding colors for bank SMS, and tap-to-open detail sheet.
+/// consistent per-bank branding colors for bank SMS, optional status badges /
+/// dimmed styling (e.g. expired discounts), and tap-to-open detail sheet.
 class MessageTile extends StatelessWidget {
   const MessageTile({
     super.key,
@@ -15,12 +16,16 @@ class MessageTile extends StatelessWidget {
     this.onTap,
     this.onToggleStar,
     this.onTogglePin,
+    this.isDimmed = false,
+    this.statusBadge,
   });
 
   final MessageEntity message;
   final VoidCallback? onTap;
   final VoidCallback? onToggleStar;
   final VoidCallback? onTogglePin;
+  final bool isDimmed;
+  final Widget? statusBadge;
 
   static String formatDateTime(DateTime dt) {
     final year = dt.year;
@@ -49,72 +54,75 @@ class MessageTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Top Row: Unread indicator, Sender, SIM Badge, Time
-          Row(
-            children: [
-              if (!message.isRead) ...[
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: theme.colorScheme.primary,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              if (message.isPinned) ...[
-                Icon(
-                  Icons.push_pin_rounded,
-                  size: 15,
-                  color: theme.colorScheme.secondary,
-                ),
-                const SizedBox(width: 4),
-              ],
-              Expanded(
-                child: Text(
-                  message.address.isEmpty ? 'نامشخص' : message.address,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight:
-                        message.isRead ? FontWeight.w600 : FontWeight.bold,
-                    color: theme.colorScheme.onSurface,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              if (message.simSlot != null) ...[
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 7,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: message.simSlot == 1
-                        ? theme.colorScheme.primaryContainer
-                        : theme.colorScheme.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'سیم ${message.simSlot}',
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      color: message.simSlot == 1
-                          ? theme.colorScheme.onPrimaryContainer
-                          : theme.colorScheme.onTertiaryContainer,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 10,
+          Opacity(
+            opacity: isDimmed ? 0.65 : 1.0,
+            child: Row(
+              children: [
+                if (!message.isRead) ...[
+                  Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      shape: BoxShape.circle,
                     ),
                   ),
+                  const SizedBox(width: 8),
+                ],
+                if (message.isPinned) ...[
+                  Icon(
+                    Icons.push_pin_rounded,
+                    size: 15,
+                    color: theme.colorScheme.secondary,
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                Expanded(
+                  child: Text(
+                    message.address.isEmpty ? 'نامشخص' : message.address,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight:
+                          message.isRead ? FontWeight.w600 : FontWeight.bold,
+                      color: theme.colorScheme.onSurface,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const SizedBox(width: 8),
+                if (message.simSlot != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: message.simSlot == 1
+                          ? theme.colorScheme.primaryContainer
+                          : theme.colorScheme.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'سیم ${message.simSlot}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: message.simSlot == 1
+                            ? theme.colorScheme.onPrimaryContainer
+                            : theme.colorScheme.onTertiaryContainer,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                ],
+                Text(
+                  formatDateTime(message.date),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                    fontSize: 11,
+                  ),
+                ),
               ],
-              Text(
-                formatDateTime(message.date),
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 11,
-                ),
-              ),
-            ],
+            ),
           ),
 
           if (resolvedBankName != null && resolvedBankName.isNotEmpty) ...[
@@ -137,19 +145,27 @@ class MessageTile extends StatelessWidget {
             ),
           ],
 
+          if (statusBadge != null) ...[
+            const SizedBox(height: 6),
+            statusBadge!,
+          ],
+
           const SizedBox(height: 8),
 
           // Message Body
-          Text(
-            message.body,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: message.isRead
-                  ? theme.colorScheme.onSurfaceVariant
-                  : theme.colorScheme.onSurface,
-              height: 1.4,
+          Opacity(
+            opacity: isDimmed ? 0.62 : 1.0,
+            child: Text(
+              message.body,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: message.isRead || isDimmed
+                    ? theme.colorScheme.onSurfaceVariant
+                    : theme.colorScheme.onSurface,
+                height: 1.4,
+              ),
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
             ),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
           ),
 
           // Action Row: Star & Pin toggles
@@ -197,20 +213,25 @@ class MessageTile extends StatelessWidget {
       ),
     );
 
-    final neutralBorderColor = message.isPinned
-        ? theme.colorScheme.secondary.withValues(alpha: 0.55)
-        : message.isRead
-            ? theme.colorScheme.outlineVariant.withValues(alpha: 0.3)
-            : theme.colorScheme.primary.withValues(alpha: 0.4);
-    final neutralBorderWidth =
-        message.isPinned || !message.isRead ? 1.2 : 0.5;
+    final neutralBorderColor = isDimmed
+        ? theme.colorScheme.outlineVariant.withValues(alpha: 0.24)
+        : message.isPinned
+            ? theme.colorScheme.secondary.withValues(alpha: 0.55)
+            : message.isRead
+                ? theme.colorScheme.outlineVariant.withValues(alpha: 0.3)
+                : theme.colorScheme.primary.withValues(alpha: 0.4);
+    final neutralBorderWidth = isDimmed
+        ? 0.6
+        : message.isPinned || !message.isRead
+            ? 1.2
+            : 0.5;
 
     if (bankColor != null) {
       return BankAccentCard(
         bankColor: bankColor,
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
         borderRadius: 14,
-        elevation: message.isRead ? 0.5 : 2,
+        elevation: isDimmed || message.isRead ? 0.5 : 2,
         borderColor: neutralBorderColor,
         borderWidth: neutralBorderWidth,
         onTap: onTap,
@@ -220,7 +241,8 @@ class MessageTile extends StatelessWidget {
 
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
-      elevation: message.isRead ? 0.5 : 2,
+      elevation: isDimmed ? 0 : (message.isRead ? 0.5 : 2),
+      color: isDimmed ? theme.colorScheme.surfaceContainerLow : null,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(

@@ -27,6 +27,5 @@ abstract final class AppColors {
   static const Color operatorColor = Color(0xFF7CB342); // Light Green
   static const Color suspicious = Color(0xFFD32F2F); // Dark Red
   static const Color starred = Color(0xFFFFA000); // Amber
-  static const Color pinned = Color(0xFF5C6BC0); // Indigo
   static const Color recent = Color(0xFF26A69A); // Teal light
 }

@@ -139,10 +139,6 @@ class DriftMessageRepository implements IMessageRepository {
           simSlot: simSlot,
           searchQuery: searchQuery,
         ),
-      'pinned' => watchPinned(
-          simSlot: simSlot,
-          searchQuery: searchQuery,
-        ),
       _ => _watchFilteredMessages(
           categoryId: categoryId,
           simSlot: simSlot,
@@ -159,18 +155,6 @@ class DriftMessageRepository implements IMessageRepository {
   }) {
     return _watchFilteredMessages(
       isStarred: true,
-      simSlot: simSlot,
-      searchQuery: searchQuery,
-    );
-  }
-
-  @override
-  Stream<List<MessageEntity>> watchPinned({
-    int? simSlot,
-    String? searchQuery,
-  }) {
-    return _watchFilteredMessages(
-      isPinned: true,
       simSlot: simSlot,
       searchQuery: searchQuery,
     );
@@ -320,9 +304,7 @@ class DriftMessageRepository implements IMessageRepository {
         COUNT(*) AS total_all,
         COALESCE(SUM(CASE WHEN is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_all,
         COALESCE(SUM(CASE WHEN is_starred = 1 THEN 1 ELSE 0 END), 0) AS total_starred,
-        COALESCE(SUM(CASE WHEN is_starred = 1 AND is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_starred,
-        COALESCE(SUM(CASE WHEN is_pinned = 1 THEN 1 ELSE 0 END), 0) AS total_pinned,
-        COALESCE(SUM(CASE WHEN is_pinned = 1 AND is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_pinned
+        COALESCE(SUM(CASE WHEN is_starred = 1 AND is_read = 0 THEN 1 ELSE 0 END), 0) AS unread_starred
       FROM messages
       $whereClause
       ''',
@@ -349,10 +331,6 @@ class DriftMessageRepository implements IMessageRepository {
         total: virtualRow.read<int>('total_starred'),
         unread: virtualRow.read<int>('unread_starred'),
       );
-      result['pinned'] = CategoryCount(
-        total: virtualRow.read<int>('total_pinned'),
-        unread: virtualRow.read<int>('unread_pinned'),
-      );
 
       return result;
     });
@@ -365,9 +343,38 @@ class DriftMessageRepository implements IMessageRepository {
   }
 
   @override
-  Future<void> togglePinned(int smsId, bool isPinned) async {
-    await (_db.update(_db.messages)..where((t) => t.smsId.equals(smsId)))
-        .write(MessagesCompanion(isPinned: Value(isPinned)));
+  Future<bool> togglePinned(int smsId, bool isPinned) async {
+    if (!isPinned) {
+      await (_db.update(_db.messages)..where((t) => t.smsId.equals(smsId)))
+          .write(const MessagesCompanion(isPinned: Value(false)));
+      return true;
+    }
+
+    return _db.transaction(() async {
+      final target = await (_db.select(_db.messages)
+            ..where((t) => t.smsId.equals(smsId)))
+          .getSingleOrNull();
+      if (target == null) return false;
+      if (target.isPinned) return true;
+
+      final pinnedCountExpr = _db.messages.smsId.count();
+      final countRow = await (_db.selectOnly(_db.messages)
+            ..addColumns([pinnedCountExpr])
+            ..where(
+              _db.messages.primaryCategory.equals(target.primaryCategory) &
+                  _db.messages.isPinned.equals(true),
+            ))
+          .getSingle();
+      final pinnedCount = countRow.read(pinnedCountExpr) ?? 0;
+
+      if (pinnedCount >= IMessageRepository.maxPinnedPerCategory) {
+        return false;
+      }
+
+      await (_db.update(_db.messages)..where((t) => t.smsId.equals(smsId)))
+          .write(const MessagesCompanion(isPinned: Value(true)));
+      return true;
+    });
   }
 
   @override
@@ -436,7 +443,7 @@ class DriftMessageRepository implements IMessageRepository {
         return predicate;
       })
       ..orderBy([
-        (t) => OrderingTerm.desc(t.isPinned),
+        if (categoryId != null) (t) => OrderingTerm.desc(t.isPinned),
         (t) => OrderingTerm.desc(t.date),
       ]);
 

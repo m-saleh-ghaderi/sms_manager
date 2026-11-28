@@ -3,11 +3,15 @@ import 'package:flutter/material.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../../../../domain/repositories/message_repository.dart';
 
+/// Warning message displayed when a category reaches its pin limit.
+const String pinLimitReachedMessage = 'حداکثر 2 پیام قابل پین کردن است';
+
 /// Opens a draggable bottom sheet displaying full SMS details and user actions.
 Future<void> showMessageDetailSheet({
   required BuildContext context,
   required MessageEntity message,
   required IMessageRepository repository,
+  Widget? statusBadge,
 }) {
   if (!message.isRead) {
     repository.markAsRead(message.smsId);
@@ -15,6 +19,7 @@ Future<void> showMessageDetailSheet({
 
   var isStarred = message.isStarred;
   var isPinned = message.isPinned;
+  String? pinErrorMessage;
 
   return showModalBottomSheet<void>(
     context: context,
@@ -71,6 +76,13 @@ Future<void> showMessageDetailSheet({
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
                 ),
+                if (statusBadge != null) ...[
+                  const SizedBox(height: 10),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: statusBadge,
+                  ),
+                ],
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,
@@ -102,13 +114,58 @@ Future<void> showMessageDetailSheet({
                       label: Text(isPinned ? 'پین شده' : 'پین کردن'),
                       onPressed: () async {
                         final next = !isPinned;
-                        await repository.togglePinned(message.smsId, next);
+                        final allowed = await repository.togglePinned(
+                          message.smsId,
+                          next,
+                        );
                         if (!ctx.mounted) return;
-                        setSheetState(() => isPinned = next);
+                        if (allowed) {
+                          setSheetState(() {
+                            isPinned = next;
+                            pinErrorMessage = null;
+                          });
+                        } else {
+                          setSheetState(() {
+                            pinErrorMessage = pinLimitReachedMessage;
+                          });
+                        }
                       },
                     ),
                   ],
                 ),
+                if (pinErrorMessage != null) ...[
+                  const SizedBox(height: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.errorContainer
+                          .withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 18,
+                          color: theme.colorScheme.error,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            pinErrorMessage!,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onErrorContainer,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 const Divider(height: 24),
                 SelectableText(
                   message.body,

@@ -20,6 +20,10 @@ class MessageListPanel extends StatefulWidget {
     this.onRetry,
     this.onSimChanged,
     this.extraFilterBar,
+    this.extraFilterBarBuilder,
+    this.messageFilter,
+    this.tileDimmedBuilder,
+    this.tileStatusBadgeBuilder,
   });
 
   final IMessageRepository repository;
@@ -33,6 +37,14 @@ class MessageListPanel extends StatefulWidget {
   final VoidCallback? onRetry;
   final ValueChanged<int?>? onSimChanged;
   final Widget? extraFilterBar;
+  final Widget? Function(
+    BuildContext context,
+    List<MessageEntity> rawMessages,
+  )? extraFilterBarBuilder;
+  final bool Function(MessageEntity message)? messageFilter;
+  final bool Function(MessageEntity message)? tileDimmedBuilder;
+  final Widget? Function(BuildContext context, MessageEntity message)?
+      tileStatusBadgeBuilder;
 
   @override
   State<MessageListPanel> createState() => _MessageListPanelState();
@@ -63,7 +75,12 @@ class _MessageListPanelState extends State<MessageListPanel> {
     return StreamBuilder<List<MessageEntity>>(
       stream: stream,
       builder: (context, snapshot) {
-        final messages = snapshot.data ?? const <MessageEntity>[];
+        final rawMessages = snapshot.data ?? const <MessageEntity>[];
+        final messages = widget.messageFilter == null
+            ? rawMessages
+            : rawMessages.where(widget.messageFilter!).toList();
+        final dynamicFilterBar =
+            widget.extraFilterBarBuilder?.call(context, rawMessages);
 
         return Column(
           children: [
@@ -145,7 +162,8 @@ class _MessageListPanelState extends State<MessageListPanel> {
               ),
             ),
 
-            if (widget.extraFilterBar != null) widget.extraFilterBar!,
+            ?widget.extraFilterBar,
+            ?dynamicFilterBar,
 
             const Divider(height: 1),
 
@@ -260,21 +278,39 @@ class _MessageListPanelState extends State<MessageListPanel> {
       itemCount: messages.length,
       itemBuilder: (context, index) {
         final message = messages[index];
+        final statusBadge = widget.tileStatusBadgeBuilder?.call(
+          context,
+          message,
+        );
         return MessageTile(
           message: message,
+          isDimmed: widget.tileDimmedBuilder?.call(message) ?? false,
+          statusBadge: statusBadge,
           onTap: () => showMessageDetailSheet(
             context: context,
             message: message,
             repository: widget.repository,
+            statusBadge: statusBadge,
           ),
           onToggleStar: () => widget.repository.toggleStarred(
             message.smsId,
             !message.isStarred,
           ),
-          onTogglePin: () => widget.repository.togglePinned(
-            message.smsId,
-            !message.isPinned,
-          ),
+          onTogglePin: () async {
+            final allowed = await widget.repository.togglePinned(
+              message.smsId,
+              !message.isPinned,
+            );
+            if (!allowed && context.mounted) {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text(pinLimitReachedMessage),
+                  ),
+                );
+            }
+          },
         );
       },
     );

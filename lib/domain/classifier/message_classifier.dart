@@ -43,7 +43,7 @@ class ClassificationResult {
 ///
 /// Classifies messages into one of 12 automatic categories based on
 /// keyword phrases, regex patterns, and sender address heuristics.
-/// Categories `contacts`, `recent`, `starred`, and `pinned` are
+/// Categories `contacts`, `recent`, and `starred` are
 /// handled elsewhere (by sender type or user action).
 ///
 /// Rule priority: OTP → Bank → Bill → Government → Operator →

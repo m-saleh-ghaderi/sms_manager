@@ -5,7 +5,7 @@ import '../theme/app_colors.dart';
 
 /// Application-wide constants and mock data.
 ///
-/// Contains the list of all 15 message categories defined in the
+/// Contains the list of all 14 message categories defined in the
 /// project specification. In future phases, these will be replaced
 /// by real data from the database; the [CategoryInfo] entity will
 /// remain the same (Liskov Substitution Principle).
@@ -13,7 +13,7 @@ abstract final class AppConstants {
   /// App display name.
   static const String appName = 'مدیریت پیامک';
 
-  /// Mock categories matching the project document's 15 categories.
+  /// Mock categories matching the project's 14 categories.
   /// Order: auto categories first, then virtual, then user categories.
   static const List<CategoryInfo> mockCategories = [
     // ── Automatic categories ──
@@ -131,14 +131,6 @@ abstract final class AppConstants {
       icon: Icons.star_rounded,
       color: AppColors.starred,
       messageCount: 5,
-      unreadCount: 0,
-    ),
-    CategoryInfo(
-      id: 'pinned',
-      name: 'مهم / پین‌شده',
-      icon: Icons.push_pin_rounded,
-      color: AppColors.pinned,
-      messageCount: 3,
       unreadCount: 0,
     ),
   ];
