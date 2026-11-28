@@ -1,0 +1,7 @@
+# Android-only Flutter project: exclude unused desktop, iOS, web templates, and default launcher icons
+windows/
+linux/
+macos/
+ios/
+web/
+android/app/src/main/res/mipmap-*/
