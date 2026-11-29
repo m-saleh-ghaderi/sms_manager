@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/category/presentation/pages/category_page.dart';
+import '../../features/contacts/presentation/pages/contact_chat_page.dart';
+import '../../features/contacts/presentation/pages/contacts_page.dart';
 import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/inbox/presentation/pages/raw_inbox_page.dart';
 import '../../features/insights/presentation/pages/insights_page.dart';
@@ -29,10 +31,29 @@ abstract final class AppRouter {
   static const String settingsPath = '/settings';
   static const String inboxPath = '/inbox';
   static const String categoryPath = '/category/:id';
+  static const String contactChatPath = '/contacts/chat';
 
   /// Builds the category detail path for a given [categoryId].
   static String categoryDetailPath(String categoryId) =>
       '/category/$categoryId';
+
+  /// Builds the contact chat path for [normalizedAddress].
+  static String contactChatUri({
+    required String normalizedAddress,
+    String? displayName,
+    String? rawAddress,
+    int? simSlot,
+  }) {
+    return Uri(
+      path: contactChatPath,
+      queryParameters: {
+        'address': normalizedAddress,
+        if (displayName != null && displayName.isNotEmpty) 'name': displayName,
+        if (rawAddress != null && rawAddress.isNotEmpty) 'raw': rawAddress,
+        if (simSlot != null) 'sim': '$simSlot',
+      },
+    ).toString();
+  }
 
   /// The main router instance.
   static final GoRouter router = GoRouter(
@@ -84,9 +105,29 @@ abstract final class AppRouter {
       GoRoute(
         path: categoryPath,
         builder: (context, state) {
+          final id = state.pathParameters['id']!;
           final sim = state.uri.queryParameters['sim'];
+          final initialSim = sim != null ? int.tryParse(sim) : null;
+          if (id == 'contacts') {
+            return ContactsPage(initialSimFilter: initialSim);
+          }
           return CategoryPage(
-            categoryId: state.pathParameters['id']!,
+            categoryId: id,
+            initialSimFilter: initialSim,
+          );
+        },
+      ),
+
+      // ── Contact chat history screen (outside shell) ──
+      GoRoute(
+        path: contactChatPath,
+        builder: (context, state) {
+          final params = state.uri.queryParameters;
+          final sim = params['sim'];
+          return ContactChatPage(
+            normalizedAddress: params['address'] ?? '',
+            displayName: params['name'],
+            rawAddress: params['raw'],
             initialSimFilter: sim != null ? int.tryParse(sim) : null,
           );
         },

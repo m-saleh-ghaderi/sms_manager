@@ -96,6 +96,21 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _isOutgoingMeta = const VerificationMeta(
+    'isOutgoing',
+  );
+  @override
+  late final GeneratedColumn<bool> isOutgoing = GeneratedColumn<bool>(
+    'is_outgoing',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_outgoing" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _senderTypeMeta = const VerificationMeta(
     'senderType',
   );
@@ -228,6 +243,7 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
     date,
     isRead,
     simSlot,
+    isOutgoing,
     senderType,
     primaryCategory,
     isStarred,
@@ -307,6 +323,12 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
       context.handle(
         _simSlotMeta,
         simSlot.isAcceptableOrUnknown(data['sim_slot']!, _simSlotMeta),
+      );
+    }
+    if (data.containsKey('is_outgoing')) {
+      context.handle(
+        _isOutgoingMeta,
+        isOutgoing.isAcceptableOrUnknown(data['is_outgoing']!, _isOutgoingMeta),
       );
     }
     if (data.containsKey('sender_type')) {
@@ -419,6 +441,10 @@ class $MessagesTable extends Messages with TableInfo<$MessagesTable, Message> {
         DriftSqlType.int,
         data['${effectivePrefix}sim_slot'],
       ),
+      isOutgoing: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_outgoing'],
+      )!,
       senderType: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}sender_type'],
@@ -492,6 +518,9 @@ class Message extends DataClass implements Insertable<Message> {
   /// Dual-SIM slot index (`1`, `2`, or `null`).
   final int? simSlot;
 
+  /// True when sent by the user (`Telephony.Sms.Sent`), false when received.
+  final bool isOutgoing;
+
   /// Sender classification (`contact`, `personal`, or `service`).
   final String senderType;
 
@@ -530,6 +559,7 @@ class Message extends DataClass implements Insertable<Message> {
     required this.date,
     required this.isRead,
     this.simSlot,
+    required this.isOutgoing,
     required this.senderType,
     required this.primaryCategory,
     required this.isStarred,
@@ -554,6 +584,7 @@ class Message extends DataClass implements Insertable<Message> {
     if (!nullToAbsent || simSlot != null) {
       map['sim_slot'] = Variable<int>(simSlot);
     }
+    map['is_outgoing'] = Variable<bool>(isOutgoing);
     map['sender_type'] = Variable<String>(senderType);
     map['primary_category'] = Variable<String>(primaryCategory);
     map['is_starred'] = Variable<bool>(isStarred);
@@ -589,6 +620,7 @@ class Message extends DataClass implements Insertable<Message> {
       simSlot: simSlot == null && nullToAbsent
           ? const Value.absent()
           : Value(simSlot),
+      isOutgoing: Value(isOutgoing),
       senderType: Value(senderType),
       primaryCategory: Value(primaryCategory),
       isStarred: Value(isStarred),
@@ -626,6 +658,7 @@ class Message extends DataClass implements Insertable<Message> {
       date: serializer.fromJson<DateTime>(json['date']),
       isRead: serializer.fromJson<bool>(json['isRead']),
       simSlot: serializer.fromJson<int?>(json['simSlot']),
+      isOutgoing: serializer.fromJson<bool>(json['isOutgoing']),
       senderType: serializer.fromJson<String>(json['senderType']),
       primaryCategory: serializer.fromJson<String>(json['primaryCategory']),
       isStarred: serializer.fromJson<bool>(json['isStarred']),
@@ -650,6 +683,7 @@ class Message extends DataClass implements Insertable<Message> {
       'date': serializer.toJson<DateTime>(date),
       'isRead': serializer.toJson<bool>(isRead),
       'simSlot': serializer.toJson<int?>(simSlot),
+      'isOutgoing': serializer.toJson<bool>(isOutgoing),
       'senderType': serializer.toJson<String>(senderType),
       'primaryCategory': serializer.toJson<String>(primaryCategory),
       'isStarred': serializer.toJson<bool>(isStarred),
@@ -672,6 +706,7 @@ class Message extends DataClass implements Insertable<Message> {
     DateTime? date,
     bool? isRead,
     Value<int?> simSlot = const Value.absent(),
+    bool? isOutgoing,
     String? senderType,
     String? primaryCategory,
     bool? isStarred,
@@ -691,6 +726,7 @@ class Message extends DataClass implements Insertable<Message> {
     date: date ?? this.date,
     isRead: isRead ?? this.isRead,
     simSlot: simSlot.present ? simSlot.value : this.simSlot,
+    isOutgoing: isOutgoing ?? this.isOutgoing,
     senderType: senderType ?? this.senderType,
     primaryCategory: primaryCategory ?? this.primaryCategory,
     isStarred: isStarred ?? this.isStarred,
@@ -714,6 +750,9 @@ class Message extends DataClass implements Insertable<Message> {
       date: data.date.present ? data.date.value : this.date,
       isRead: data.isRead.present ? data.isRead.value : this.isRead,
       simSlot: data.simSlot.present ? data.simSlot.value : this.simSlot,
+      isOutgoing: data.isOutgoing.present
+          ? data.isOutgoing.value
+          : this.isOutgoing,
       senderType: data.senderType.present
           ? data.senderType.value
           : this.senderType,
@@ -748,6 +787,7 @@ class Message extends DataClass implements Insertable<Message> {
           ..write('date: $date, ')
           ..write('isRead: $isRead, ')
           ..write('simSlot: $simSlot, ')
+          ..write('isOutgoing: $isOutgoing, ')
           ..write('senderType: $senderType, ')
           ..write('primaryCategory: $primaryCategory, ')
           ..write('isStarred: $isStarred, ')
@@ -772,6 +812,7 @@ class Message extends DataClass implements Insertable<Message> {
     date,
     isRead,
     simSlot,
+    isOutgoing,
     senderType,
     primaryCategory,
     isStarred,
@@ -795,6 +836,7 @@ class Message extends DataClass implements Insertable<Message> {
           other.date == this.date &&
           other.isRead == this.isRead &&
           other.simSlot == this.simSlot &&
+          other.isOutgoing == this.isOutgoing &&
           other.senderType == this.senderType &&
           other.primaryCategory == this.primaryCategory &&
           other.isStarred == this.isStarred &&
@@ -816,6 +858,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
   final Value<DateTime> date;
   final Value<bool> isRead;
   final Value<int?> simSlot;
+  final Value<bool> isOutgoing;
   final Value<String> senderType;
   final Value<String> primaryCategory;
   final Value<bool> isStarred;
@@ -835,6 +878,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     this.date = const Value.absent(),
     this.isRead = const Value.absent(),
     this.simSlot = const Value.absent(),
+    this.isOutgoing = const Value.absent(),
     this.senderType = const Value.absent(),
     this.primaryCategory = const Value.absent(),
     this.isStarred = const Value.absent(),
@@ -855,6 +899,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     required DateTime date,
     this.isRead = const Value.absent(),
     this.simSlot = const Value.absent(),
+    this.isOutgoing = const Value.absent(),
     this.senderType = const Value.absent(),
     this.primaryCategory = const Value.absent(),
     this.isStarred = const Value.absent(),
@@ -879,6 +924,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Expression<DateTime>? date,
     Expression<bool>? isRead,
     Expression<int>? simSlot,
+    Expression<bool>? isOutgoing,
     Expression<String>? senderType,
     Expression<String>? primaryCategory,
     Expression<bool>? isStarred,
@@ -899,6 +945,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       if (date != null) 'date': date,
       if (isRead != null) 'is_read': isRead,
       if (simSlot != null) 'sim_slot': simSlot,
+      if (isOutgoing != null) 'is_outgoing': isOutgoing,
       if (senderType != null) 'sender_type': senderType,
       if (primaryCategory != null) 'primary_category': primaryCategory,
       if (isStarred != null) 'is_starred': isStarred,
@@ -921,6 +968,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     Value<DateTime>? date,
     Value<bool>? isRead,
     Value<int?>? simSlot,
+    Value<bool>? isOutgoing,
     Value<String>? senderType,
     Value<String>? primaryCategory,
     Value<bool>? isStarred,
@@ -941,6 +989,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
       date: date ?? this.date,
       isRead: isRead ?? this.isRead,
       simSlot: simSlot ?? this.simSlot,
+      isOutgoing: isOutgoing ?? this.isOutgoing,
       senderType: senderType ?? this.senderType,
       primaryCategory: primaryCategory ?? this.primaryCategory,
       isStarred: isStarred ?? this.isStarred,
@@ -980,6 +1029,9 @@ class MessagesCompanion extends UpdateCompanion<Message> {
     }
     if (simSlot.present) {
       map['sim_slot'] = Variable<int>(simSlot.value);
+    }
+    if (isOutgoing.present) {
+      map['is_outgoing'] = Variable<bool>(isOutgoing.value);
     }
     if (senderType.present) {
       map['sender_type'] = Variable<String>(senderType.value);
@@ -1025,6 +1077,7 @@ class MessagesCompanion extends UpdateCompanion<Message> {
           ..write('date: $date, ')
           ..write('isRead: $isRead, ')
           ..write('simSlot: $simSlot, ')
+          ..write('isOutgoing: $isOutgoing, ')
           ..write('senderType: $senderType, ')
           ..write('primaryCategory: $primaryCategory, ')
           ..write('isStarred: $isStarred, ')
@@ -1083,6 +1136,7 @@ typedef $$MessagesTableCreateCompanionBuilder =
       required DateTime date,
       Value<bool> isRead,
       Value<int?> simSlot,
+      Value<bool> isOutgoing,
       Value<String> senderType,
       Value<String> primaryCategory,
       Value<bool> isStarred,
@@ -1104,6 +1158,7 @@ typedef $$MessagesTableUpdateCompanionBuilder =
       Value<DateTime> date,
       Value<bool> isRead,
       Value<int?> simSlot,
+      Value<bool> isOutgoing,
       Value<String> senderType,
       Value<String> primaryCategory,
       Value<bool> isStarred,
@@ -1162,6 +1217,11 @@ class $$MessagesTableFilterComposer
 
   ColumnFilters<int> get simSlot => $composableBuilder(
     column: $table.simSlot,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isOutgoing => $composableBuilder(
+    column: $table.isOutgoing,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -1265,6 +1325,11 @@ class $$MessagesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isOutgoing => $composableBuilder(
+    column: $table.isOutgoing,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get senderType => $composableBuilder(
     column: $table.senderType,
     builder: (column) => ColumnOrderings(column),
@@ -1351,6 +1416,11 @@ class $$MessagesTableAnnotationComposer
   GeneratedColumn<int> get simSlot =>
       $composableBuilder(column: $table.simSlot, builder: (column) => column);
 
+  GeneratedColumn<bool> get isOutgoing => $composableBuilder(
+    column: $table.isOutgoing,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get senderType => $composableBuilder(
     column: $table.senderType,
     builder: (column) => column,
@@ -1428,6 +1498,7 @@ class $$MessagesTableTableManager
                 Value<DateTime> date = const Value.absent(),
                 Value<bool> isRead = const Value.absent(),
                 Value<int?> simSlot = const Value.absent(),
+                Value<bool> isOutgoing = const Value.absent(),
                 Value<String> senderType = const Value.absent(),
                 Value<String> primaryCategory = const Value.absent(),
                 Value<bool> isStarred = const Value.absent(),
@@ -1447,6 +1518,7 @@ class $$MessagesTableTableManager
                 date: date,
                 isRead: isRead,
                 simSlot: simSlot,
+                isOutgoing: isOutgoing,
                 senderType: senderType,
                 primaryCategory: primaryCategory,
                 isStarred: isStarred,
@@ -1468,6 +1540,7 @@ class $$MessagesTableTableManager
                 required DateTime date,
                 Value<bool> isRead = const Value.absent(),
                 Value<int?> simSlot = const Value.absent(),
+                Value<bool> isOutgoing = const Value.absent(),
                 Value<String> senderType = const Value.absent(),
                 Value<String> primaryCategory = const Value.absent(),
                 Value<bool> isStarred = const Value.absent(),
@@ -1487,6 +1560,7 @@ class $$MessagesTableTableManager
                 date: date,
                 isRead: isRead,
                 simSlot: simSlot,
+                isOutgoing: isOutgoing,
                 senderType: senderType,
                 primaryCategory: primaryCategory,
                 isStarred: isStarred,

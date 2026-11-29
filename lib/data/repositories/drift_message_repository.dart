@@ -18,11 +18,14 @@ class DriftMessageRepository implements IMessageRepository {
   static const int _upsertChunkSize = 400;
 
   @override
-  Future<int?> getLatestSmsId() async {
+  Future<int?> getLatestSmsId({bool isOutgoing = false}) async {
     final maxExp = _db.messages.smsId.max();
     final query = _db.selectOnly(_db.messages)
       ..addColumns([maxExp])
-      ..where(_db.messages.smsId.isBiggerThanValue(0));
+      ..where(
+        _db.messages.smsId.isBiggerThanValue(0) &
+            _db.messages.isOutgoing.equals(isOutgoing),
+      );
     final row = await query.getSingleOrNull();
     return row?.read(maxExp);
   }
@@ -158,6 +161,60 @@ class DriftMessageRepository implements IMessageRepository {
       simSlot: simSlot,
       searchQuery: searchQuery,
     );
+  }
+
+  @override
+  Stream<List<MessageEntity>> watchContactConversation(
+    String normalizedAddress, {
+    int? simSlot,
+    String? searchQuery,
+  }) {
+    final query = _db.select(_db.messages)
+      ..where((t) {
+        Expression<bool> predicate = t.primaryCategory.equals('contacts') &
+            t.normalizedAddress.equals(normalizedAddress);
+
+        if (simSlot != null) {
+          predicate = predicate & t.simSlot.equals(simSlot);
+        }
+
+        final trimmed = searchQuery?.trim() ?? '';
+        if (trimmed.isNotEmpty) {
+          predicate = predicate & t.body.contains(trimmed);
+        }
+
+        return predicate;
+      })
+      ..orderBy([
+        (t) => OrderingTerm.asc(t.date),
+        (t) => OrderingTerm.asc(t.id),
+      ]);
+
+    return query.watch().map((rows) => rows.map(_toEntity).toList());
+  }
+
+  @override
+  Future<void> markConversationAsRead(String normalizedAddress) async {
+    await (_db.update(_db.messages)
+          ..where(
+            (t) =>
+                t.primaryCategory.equals('contacts') &
+                t.normalizedAddress.equals(normalizedAddress) &
+                t.isRead.equals(false),
+          ))
+        .write(const MessagesCompanion(isRead: Value(true)));
+  }
+
+  @override
+  Future<void> unpinConversation(String normalizedAddress) async {
+    await (_db.update(_db.messages)
+          ..where(
+            (t) =>
+                t.primaryCategory.equals('contacts') &
+                t.normalizedAddress.equals(normalizedAddress) &
+                t.isPinned.equals(true),
+          ))
+        .write(const MessagesCompanion(isPinned: Value(false)));
   }
 
   @override
@@ -461,6 +518,7 @@ class DriftMessageRepository implements IMessageRepository {
       isStarred: existing.isStarred,
       isPinned: existing.isPinned,
       isRead: existing.isRead || incoming.isRead,
+      isOutgoing: existing.isOutgoing || incoming.isOutgoing,
       userOverride: existing.userOverride,
       primaryCategory:
           keepUserCategory ? existing.primaryCategory : incoming.primaryCategory,
@@ -476,6 +534,7 @@ class DriftMessageRepository implements IMessageRepository {
       date: entity.date,
       isRead: Value(entity.isRead),
       simSlot: Value(entity.simSlot),
+      isOutgoing: Value(entity.isOutgoing),
       senderType: Value(entity.senderType.name),
       primaryCategory: Value(entity.primaryCategory),
       isStarred: Value(entity.isStarred),
@@ -499,6 +558,7 @@ class DriftMessageRepository implements IMessageRepository {
       date: row.date,
       isRead: row.isRead,
       simSlot: row.simSlot,
+      isOutgoing: row.isOutgoing,
       senderType: _parseSenderType(row.senderType),
       primaryCategory: row.primaryCategory,
       isStarred: row.isStarred,

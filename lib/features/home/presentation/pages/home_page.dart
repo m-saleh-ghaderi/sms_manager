@@ -11,7 +11,7 @@ import '../../../../domain/repositories/message_repository.dart';
 import '../widgets/category_grid.dart';
 import '../widgets/home_search_bar.dart';
 
-/// Home page displaying category grid with search, quick filters, and persisted DB summary.
+/// Home page displaying category grid with search and quick SIM filters.
 ///
 /// Follows Clean Architecture: UI interacts with [IMessageRepository] streams and
 /// [MessageSyncService] without direct database or Android API coupling.
@@ -117,8 +117,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
       appBar: AppBar(
         title: const Text(AppConstants.appName),
@@ -171,79 +169,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
             // Search Bar
             HomeSearchBar(
               onTap: _openInboxPage,
-            ),
-
-            // Persisted DB Inbox Access Banner
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Card(
-                elevation: 0,
-                color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(16),
-                  side: BorderSide(
-                    color: theme.colorScheme.primary.withValues(alpha: 0.2),
-                  ),
-                ),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: _openInboxPage,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 20,
-                          backgroundColor: theme.colorScheme.primary,
-                          child: Icon(
-                            Icons.all_inbox_rounded,
-                            color: theme.colorScheme.onPrimary,
-                            size: 20,
-                          ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'صندوق ورودی پیام‌های گوشی',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              const SizedBox(height: 2),
-                              StreamBuilder<int>(
-                                stream: _repository.watchTotalCount(
-                                  simSlot: _selectedSim,
-                                ),
-                                builder: (context, snapshot) {
-                                  final subtitle = _isSyncing && !snapshot.hasData
-                                      ? 'در حال همگام‌سازی و ذخیره...'
-                                      : '${snapshot.data ?? 0} پیام ذخیره‌شده در دیتابیس محلی';
-                                  return Text(
-                                    subtitle,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: theme.colorScheme.onSurfaceVariant,
-                                    ),
-                                  );
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Icon(
-                          Icons.arrow_back_ios_new_rounded, // RTL direction
-                          size: 16,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
             ),
 
             // Active SIM Indicator banner if filtered

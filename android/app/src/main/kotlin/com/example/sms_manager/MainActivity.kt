@@ -1,6 +1,7 @@
 package com.example.sms_manager
 
 import android.content.Context
+import android.content.Intent
 import android.database.Cursor
 import android.net.Uri
 import android.os.Build
@@ -36,10 +37,20 @@ class MainActivity : FlutterActivity() {
                     val afterId = (call.argument<Number>("afterId"))?.toLong()
                     val limit = call.argument<Int>("limit") ?: 100
                     try {
-                        val messages = readInboxSms(afterId, limit)
+                        val messages = readSmsMessages(Telephony.Sms.Inbox.CONTENT_URI, afterId, limit)
                         result.success(messages)
                     } catch (e: Exception) {
                         result.error("SMS_READ_ERROR", e.localizedMessage, null)
+                    }
+                }
+                "getSentSms" -> {
+                    val afterId = (call.argument<Number>("afterId"))?.toLong()
+                    val limit = call.argument<Int>("limit") ?: 100
+                    try {
+                        val messages = readSmsMessages(Telephony.Sms.Sent.CONTENT_URI, afterId, limit)
+                        result.success(messages)
+                    } catch (e: Exception) {
+                        result.error("SMS_SENT_READ_ERROR", e.localizedMessage, null)
                     }
                 }
                 "getInboxCount" -> {
@@ -59,6 +70,20 @@ class MainActivity : FlutterActivity() {
                         result.success(smsId)
                     } catch (e: Exception) {
                         result.error("SMS_FIND_ERROR", e.localizedMessage, null)
+                    }
+                }
+                "dialNumber" -> {
+                    val phone = call.argument<String>("phone")?.trim().orEmpty()
+                    if (phone.isEmpty()) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                            startActivity(dialIntent)
+                            result.success(true)
+                        } catch (e: Exception) {
+                            result.error("DIAL_ERROR", e.localizedMessage, null)
+                        }
                     }
                 }
                 else -> result.notImplemented()
@@ -85,9 +110,8 @@ class MainActivity : FlutterActivity() {
         return simMap
     }
 
-    private fun readInboxSms(afterId: Long?, limit: Int): List<Map<String, Any?>> {
+    private fun readSmsMessages(uri: Uri, afterId: Long?, limit: Int): List<Map<String, Any?>> {
         val messages = mutableListOf<Map<String, Any?>>()
-        val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
         val simMap = getSimSlotMap()
 
         val projection = arrayOf(

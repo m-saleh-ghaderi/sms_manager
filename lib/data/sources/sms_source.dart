@@ -12,6 +12,11 @@ abstract interface class SmsSource {
   /// [limit] defines the maximum batch size.
   Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100});
 
+  /// Reads sent SMS messages (`Telephony.Sms.Sent`).
+  ///
+  /// If [afterSmsId] is provided, only messages with `_id > afterSmsId` are returned.
+  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100});
+
   /// Returns the total count of messages currently in the Inbox.
   Future<int> getInboxCount();
 
@@ -23,4 +28,7 @@ abstract interface class SmsSource {
     required String body,
     DateTime? minDate,
   });
+
+  /// Opens the device dialer prefilled with [phoneNumber].
+  Future<bool> dialNumber(String phoneNumber);
 }

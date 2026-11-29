@@ -31,4 +31,28 @@ class ContactsSource {
       return const <String>{};
     }
   }
+
+  /// Retrieves a map of normalized phone numbers to contact display names.
+  Future<Map<String, String>> getContactNamesByPhone() async {
+    try {
+      final contacts = await FlutterContacts.getAll(
+        properties: {ContactProperty.name, ContactProperty.phone},
+      );
+
+      final namesByPhone = <String, String>{};
+      for (final contact in contacts) {
+        final displayName = contact.displayName?.trim() ?? '';
+        if (displayName.isEmpty) continue;
+        for (final phone in contact.phones) {
+          final normalized = normalizePhone(phone.number);
+          if (normalized.isNotEmpty) {
+            namesByPhone.putIfAbsent(normalized, () => displayName);
+          }
+        }
+      }
+      return namesByPhone;
+    } catch (_) {
+      return const <String, String>{};
+    }
+  }
 }

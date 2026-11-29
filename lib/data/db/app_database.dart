@@ -12,7 +12,7 @@ class AppDatabase extends _$AppDatabase {
       : super(executor ?? driftDatabase(name: 'sms_manager_db'));
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -25,6 +25,9 @@ class AppDatabase extends _$AppDatabase {
             await customStatement(
               'CREATE INDEX IF NOT EXISTS idx_messages_bank_name ON messages (bank_name)',
             );
+          }
+          if (from < 3) {
+            await m.addColumn(messages, messages.isOutgoing);
           }
         },
       );

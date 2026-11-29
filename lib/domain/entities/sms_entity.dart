@@ -12,6 +12,7 @@ class SmsEntity {
     required this.date,
     required this.isRead,
     this.simSlot,
+    this.isOutgoing = false,
   });
 
   /// The unique `_id` of the message in the Android SMS provider.
@@ -23,7 +24,7 @@ class SmsEntity {
   /// The raw text content of the SMS.
   final String body;
 
-  /// The date and time the message was received.
+  /// The date and time the message was received or sent.
   final DateTime date;
 
   /// Whether the message has already been read in the system.
@@ -31,6 +32,10 @@ class SmsEntity {
 
   /// The SIM card slot index (e.g. 1 for SIM 1, 2 for SIM 2).
   final int? simSlot;
+
+  /// `true` when this SMS was sent by the user (`Telephony.Sms.Sent`),
+  /// `false` when received (`Telephony.Sms.Inbox`).
+  final bool isOutgoing;
 
   @override
   bool operator ==(Object other) =>

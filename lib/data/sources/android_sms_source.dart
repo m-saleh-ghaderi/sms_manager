@@ -18,7 +18,29 @@ class AndroidSmsSource implements SmsSource {
   final MethodChannel _channel;
 
   @override
-  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) async {
+  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) =>
+      _readMessages(
+        method: 'getInboxSms',
+        afterSmsId: afterSmsId,
+        limit: limit,
+        isOutgoing: false,
+      );
+
+  @override
+  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100}) =>
+      _readMessages(
+        method: 'getSentSms',
+        afterSmsId: afterSmsId,
+        limit: limit,
+        isOutgoing: true,
+      );
+
+  Future<List<SmsEntity>> _readMessages({
+    required String method,
+    required int? afterSmsId,
+    required int limit,
+    required bool isOutgoing,
+  }) async {
     try {
       final arguments = <String, dynamic>{'limit': limit};
       if (afterSmsId != null) {
@@ -26,7 +48,7 @@ class AndroidSmsSource implements SmsSource {
       }
 
       final result = await _channel.invokeListMethod<Map<dynamic, dynamic>>(
-        'getInboxSms',
+        method,
         arguments,
       );
 
@@ -40,7 +62,7 @@ class AndroidSmsSource implements SmsSource {
         final address = map['address'] as String? ?? '';
         final body = map['body'] as String? ?? '';
         final dateEpoch = (map['date'] as num?)?.toInt() ?? 0;
-        final isRead = map['isRead'] as bool? ?? false;
+        final isRead = isOutgoing ? true : (map['isRead'] as bool? ?? false);
         final simSlot = (map['simSlot'] as num?)?.toInt();
 
         return SmsEntity(
@@ -50,10 +72,24 @@ class AndroidSmsSource implements SmsSource {
           date: DateTime.fromMillisecondsSinceEpoch(dateEpoch),
           isRead: isRead,
           simSlot: simSlot,
+          isOutgoing: isOutgoing,
         );
       }).toList();
     } on PlatformException catch (e) {
-      throw Exception('Failed to read SMS inbox: ${e.message}');
+      throw Exception('Failed to read SMS ($method): ${e.message}');
+    }
+  }
+
+  @override
+  Future<bool> dialNumber(String phoneNumber) async {
+    try {
+      final opened = await _channel.invokeMethod<bool>(
+        'dialNumber',
+        {'phone': phoneNumber},
+      );
+      return opened ?? false;
+    } on PlatformException {
+      return false;
     }
   }
 

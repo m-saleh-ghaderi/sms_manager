@@ -27,31 +27,67 @@ class MessageSyncService {
   final IMessageRepository messageRepository;
   final MessageClassifier classifier;
 
-  /// Imports new SMS messages from the device inbox into local SQLite.
+  /// Imports new inbox and sent contact SMS messages into local SQLite.
   ///
   /// Also ensures previously synced bank SMS have extracted bank/balance metadata.
-  /// Returns the number of synced messages.
+  /// Returns the total number of synced messages.
   Future<int> syncInbox({int batchLimit = 500}) async {
     await backfillBankMetadata();
 
-    final latestSmsId = await messageRepository.getLatestSmsId();
-    final rawMessages = await smsSource.readInbox(
-      afterSmsId: latestSmsId,
+    final latestInboxId = await messageRepository.getLatestSmsId(
+      isOutgoing: false,
+    );
+    final latestSentId = await messageRepository.getLatestSmsId(
+      isOutgoing: true,
+    );
+
+    final inboxMessages = await smsSource.readInbox(
+      afterSmsId: latestInboxId,
+      limit: batchLimit,
+    );
+    final sentMessages = await smsSource.readSent(
+      afterSmsId: latestSentId,
       limit: batchLimit,
     );
 
-    if (rawMessages.isEmpty) {
+    if (inboxMessages.isEmpty && sentMessages.isEmpty) {
       return 0;
     }
 
     final contactNumbers = await contactsSource.getNormalizedNumbers();
 
-    final entities = rawMessages
-        .map((sms) => _buildEntity(sms, contactNumbers))
-        .toList();
+    final entities = <MessageEntity>[
+      ...inboxMessages.map((sms) => _buildEntity(sms, contactNumbers)),
+      ...sentMessages
+          .where(
+            (sms) =>
+                detectSenderType(sms.address, contactNumbers) ==
+                SenderType.contact,
+          )
+          .map((sms) => _buildSentContactEntity(sms)),
+    ];
+
+    if (entities.isEmpty) {
+      return 0;
+    }
 
     await messageRepository.upsertMessages(entities);
     return entities.length;
+  }
+
+  MessageEntity _buildSentContactEntity(SmsEntity sms) {
+    return MessageEntity(
+      smsId: sms.smsId,
+      address: sms.address,
+      normalizedAddress: normalizePhone(sms.address),
+      body: sms.body,
+      date: sms.date,
+      isRead: true,
+      simSlot: sms.simSlot,
+      isOutgoing: true,
+      senderType: SenderType.contact,
+      primaryCategory: 'contacts',
+    );
   }
 
   /// Populates `bankName`, `balanceRial`, and `cardTail` for existing `'bank'`

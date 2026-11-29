@@ -29,6 +29,9 @@ class Messages extends Table {
   /// Dual-SIM slot index (`1`, `2`, or `null`).
   IntColumn get simSlot => integer().nullable()();
 
+  /// True when sent by the user (`Telephony.Sms.Sent`), false when received.
+  BoolColumn get isOutgoing => boolean().withDefault(const Constant(false))();
+
   /// Sender classification (`contact`, `personal`, or `service`).
   TextColumn get senderType => text().withDefault(const Constant('service'))();
 

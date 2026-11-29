@@ -22,6 +22,7 @@ class MessageEntity {
     required this.date,
     required this.isRead,
     this.simSlot,
+    this.isOutgoing = false,
     this.senderType = SenderType.service,
     this.primaryCategory = 'unknown',
     this.isStarred = false,
@@ -57,6 +58,9 @@ class MessageEntity {
 
   /// Dual-SIM slot index (`1`, `2`, or `null` when unknown).
   final int? simSlot;
+
+  /// True when sent by the user (`Telephony.Sms.Sent`), false when received.
+  final bool isOutgoing;
 
   /// Origin classification of the sender.
   final SenderType senderType;
@@ -97,6 +101,7 @@ class MessageEntity {
     DateTime? date,
     bool? isRead,
     int? simSlot,
+    bool? isOutgoing,
     SenderType? senderType,
     String? primaryCategory,
     bool? isStarred,
@@ -117,6 +122,7 @@ class MessageEntity {
       date: date ?? this.date,
       isRead: isRead ?? this.isRead,
       simSlot: simSlot ?? this.simSlot,
+      isOutgoing: isOutgoing ?? this.isOutgoing,
       senderType: senderType ?? this.senderType,
       primaryCategory: primaryCategory ?? this.primaryCategory,
       isStarred: isStarred ?? this.isStarred,

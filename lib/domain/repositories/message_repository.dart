@@ -9,8 +9,9 @@ abstract interface class IMessageRepository {
   /// Maximum number of pinned messages allowed within each category folder.
   static const int maxPinnedPerCategory = 2;
 
-  /// Returns the highest `smsId` stored in the local database, or `null` if empty.
-  Future<int?> getLatestSmsId();
+  /// Returns the highest `smsId` stored in the local database for the given
+  /// direction ([isOutgoing]), or `null` if empty.
+  Future<int?> getLatestSmsId({bool isOutgoing = false});
 
   /// Inserts or updates a batch of [messages] while preserving user flags
   /// (`isStarred`, `isPinned`, and manual category overrides) on existing rows.
@@ -43,6 +44,19 @@ abstract interface class IMessageRepository {
     int? simSlot,
     String? searchQuery,
   });
+
+  /// Watches chronological messages for a specific contact's [normalizedAddress].
+  Stream<List<MessageEntity>> watchContactConversation(
+    String normalizedAddress, {
+    int? simSlot,
+    String? searchQuery,
+  });
+
+  /// Marks all unread incoming messages in [normalizedAddress] as read.
+  Future<void> markConversationAsRead(String normalizedAddress);
+
+  /// Clears pinned flags for all messages belonging to [normalizedAddress].
+  Future<void> unpinConversation(String normalizedAddress);
 
   /// Watches total and unread counts mapped by category ID (including virtual categories).
   Stream<Map<String, CategoryCount>> watchCategoryCounts({int? simSlot});
