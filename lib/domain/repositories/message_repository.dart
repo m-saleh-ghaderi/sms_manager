@@ -100,6 +100,13 @@ abstract interface class IMessageRepository {
   /// Marks the message with [smsId] as read locally.
   Future<void> markAsRead(int smsId);
 
+  /// Returns all locally stored messages for classification preview/execution.
+  Future<List<MessageEntity>> getAllMessagesForReclassification();
+
+  /// Atomically updates category, bank metadata, and pin overflow across
+  /// a batch of reclassified messages.
+  Future<void> applyReclassificationBatch(List<MessageEntity> updated);
+
   /// Updates the primary category for the message with [smsId].
   Future<void> updateCategory(
     int smsId,

@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 
 import '../../core/utils/phone_normalizer.dart';
+import '../../domain/classifier/message_classifier.dart';
 import '../../domain/entities/category_count.dart';
 import '../../domain/entities/message_entity.dart';
 import '../../domain/repositories/message_repository.dart';
@@ -441,17 +442,118 @@ class DriftMessageRepository implements IMessageRepository {
   }
 
   @override
+  Future<List<MessageEntity>> getAllMessagesForReclassification() async {
+    final rows = await (_db.select(_db.messages)
+          ..orderBy([(t) => OrderingTerm.desc(t.date)]))
+        .get();
+    return rows.map(_toEntity).toList();
+  }
+
+  @override
+  Future<void> applyReclassificationBatch(List<MessageEntity> updated) async {
+    if (updated.isEmpty) return;
+
+    await _db.transaction(() async {
+      await _db.batch((batch) {
+        for (final msg in updated) {
+          batch.update(
+            _db.messages,
+            MessagesCompanion(
+              senderType: Value(msg.senderType.name),
+              primaryCategory: Value(msg.primaryCategory),
+              amountRial: Value(msg.amountRial),
+              txType: Value(msg.txType?.name),
+              bankName: Value(msg.bankName),
+              balanceRial: Value(msg.balanceRial),
+              cardTail: Value(msg.cardTail),
+              userOverride: Value(msg.userOverride),
+            ),
+            where: (t) => t.smsId.equals(msg.smsId),
+          );
+        }
+      });
+
+      // Keep each folder's pinned count within maxPinnedPerCategory.
+      final touchedCategories =
+          updated.map((m) => m.primaryCategory).toSet();
+      for (final categoryId in touchedCategories) {
+        await _trimExcessPins(categoryId);
+      }
+    });
+  }
+
+  @override
   Future<void> updateCategory(
     int smsId,
     String categoryId, {
     bool userOverride = true,
   }) async {
-    await (_db.update(_db.messages)..where((t) => t.smsId.equals(smsId))).write(
-      MessagesCompanion(
-        primaryCategory: Value(categoryId),
-        userOverride: Value(userOverride),
-      ),
-    );
+    await _db.transaction(() async {
+      final row = await (_db.select(_db.messages)
+            ..where((t) => t.smsId.equals(smsId)))
+          .getSingleOrNull();
+      if (row == null) return;
+
+      int? amountRial;
+      String? txType;
+      String? bankName;
+      int? balanceRial;
+      String? cardTail;
+
+      if (categoryId == 'bank') {
+        final bankMeta = const MessageClassifier().extractBankMetadata(
+          body: row.body,
+          senderAddress: row.address,
+        );
+        amountRial = bankMeta.amountRial;
+        txType = bankMeta.txType?.name;
+        bankName = bankMeta.bankName;
+        balanceRial = bankMeta.balanceRial;
+        cardTail = bankMeta.cardTail;
+      }
+
+      await (_db.update(_db.messages)..where((t) => t.smsId.equals(smsId)))
+          .write(
+        MessagesCompanion(
+          primaryCategory: Value(categoryId),
+          userOverride: Value(userOverride),
+          amountRial: Value(amountRial),
+          txType: Value(txType),
+          bankName: Value(bankName),
+          balanceRial: Value(balanceRial),
+          cardTail: Value(cardTail),
+        ),
+      );
+
+      if (row.isPinned) {
+        await _trimExcessPins(categoryId);
+      }
+    });
+  }
+
+  Future<void> _trimExcessPins(String categoryId) async {
+    final pinnedRows = await (_db.select(_db.messages)
+          ..where(
+            (t) =>
+                t.primaryCategory.equals(categoryId) &
+                t.isPinned.equals(true),
+          )
+          ..orderBy([
+            (t) => OrderingTerm.desc(t.date),
+            (t) => OrderingTerm.desc(t.id),
+          ]))
+        .get();
+
+    if (pinnedRows.length <= IMessageRepository.maxPinnedPerCategory) return;
+
+    final overflowIds = pinnedRows
+        .skip(IMessageRepository.maxPinnedPerCategory)
+        .map((r) => r.smsId)
+        .toList();
+
+    await (_db.update(_db.messages)
+          ..where((t) => t.smsId.isIn(overflowIds)))
+        .write(const MessagesCompanion(isPinned: Value(false)));
   }
 
   Stream<List<MessageEntity>> _watchFilteredMessages({

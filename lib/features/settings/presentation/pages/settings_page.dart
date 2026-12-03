@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/locale_controller.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/security/biometric_lock_controller.dart';
+import '../../../../core/services/custom_rules_controller.dart';
 import '../../../../core/theme/theme_controller.dart';
+import '../../../../domain/usecases/reclassify_messages_usecase.dart';
 import '../../../security/presentation/widgets/pin_dialogs.dart';
+import '../widgets/reclassify_dialog.dart';
+import 'custom_rules_page.dart';
 
 /// Settings page: app preferences, language, theme customization, and backup.
 ///
@@ -16,11 +22,15 @@ class SettingsPage extends StatefulWidget {
     this.themeController,
     this.localeController,
     this.biometricLockController,
+    this.customRulesController,
+    this.reclassifyUseCase,
   });
 
   final ThemeController? themeController;
   final LocaleController? localeController;
   final BiometricLockController? biometricLockController;
+  final CustomRulesController? customRulesController;
+  final ReclassifyMessagesUseCase? reclassifyUseCase;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -30,6 +40,7 @@ class _SettingsPageState extends State<SettingsPage> {
   late final ThemeController _themeController;
   late final LocaleController _localeController;
   late final BiometricLockController _biometricController;
+  late final CustomRulesController _customRulesController;
   bool _notificationsEnabled = true;
   bool _securityBusy = false;
 
@@ -42,6 +53,8 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.localeController ?? AppDependencies.instance.localeController;
     _biometricController = widget.biometricLockController ??
         AppDependencies.instance.biometricLockController;
+    _customRulesController = widget.customRulesController ??
+        AppDependencies.instance.customRulesController;
   }
 
   IconData _themeModeIcon(ThemeMode mode) {
@@ -597,21 +610,59 @@ class _SettingsPageState extends State<SettingsPage> {
 
           // Section 3: Data & Classification
           _SectionHeader(title: l10n.sectionData),
-          ListTile(
-            leading: const Icon(Icons.rule_rounded),
-            title: Text(l10n.customRulesTitle),
-            subtitle: Text(l10n.customRulesSubtitle),
-            trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
-            onTap: () {},
+          ListenableBuilder(
+            listenable: _customRulesController,
+            builder: (context, _) => ListTile(
+              leading: const Icon(Icons.rule_rounded),
+              title: Text(l10n.customRulesTitle),
+              subtitle: Text(
+                l10n.customRulesActiveCountSubtitle(
+                  _customRulesController.activeCount,
+                  _customRulesController.rules.length,
+                ),
+              ),
+              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
+              onTap: () {
+                if (GoRouter.maybeOf(context) != null &&
+                    widget.customRulesController == null &&
+                    widget.reclassifyUseCase == null) {
+                  context.push(AppRouter.customRulesPath);
+                } else {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => CustomRulesPage(
+                        rulesController: _customRulesController,
+                        reclassifyUseCase: widget.reclassifyUseCase,
+                      ),
+                    ),
+                  );
+                }
+              },
+            ),
           ),
           ListTile(
             leading: const Icon(Icons.sync_rounded),
             title: Text(l10n.reclassifyTitle),
             subtitle: Text(l10n.reclassifySubtitle),
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(content: Text(l10n.phaseTwoNotice)),
+            onTap: () async {
+              final report = await showReclassifyAllDialog(
+                context,
+                rulesController: _customRulesController,
+                useCase: widget.reclassifyUseCase,
               );
+              if (!context.mounted || report == null) return;
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      context.l10n.reclassifyDoneMessage(
+                        report.movedCount,
+                        report.metadataUpdatedCount,
+                      ),
+                    ),
+                  ),
+                );
             },
           ),
           ListTile(

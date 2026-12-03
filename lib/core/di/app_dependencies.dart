@@ -7,9 +7,11 @@ import '../../data/sources/sms_source.dart';
 import '../../data/sync/incoming_sms_handler.dart';
 import '../../data/sync/message_sync_service.dart';
 import '../../domain/repositories/message_repository.dart';
+import '../../domain/usecases/reclassify_messages_usecase.dart';
 import '../localization/locale_controller.dart';
 import '../security/biometric_lock_controller.dart';
 import '../services/category_order_service.dart';
+import '../services/custom_rules_controller.dart';
 import '../theme/theme_controller.dart';
 
 /// Lightweight dependency container for app-wide data services.
@@ -28,6 +30,8 @@ class AppDependencies {
     required this.themeController,
     required this.localeController,
     required this.biometricLockController,
+    required this.customRulesController,
+    required this.reclassifyMessagesUseCase,
     required this.categoryOrderService,
   });
 
@@ -45,6 +49,7 @@ class AppDependencies {
       deps.themeController.load(),
       deps.localeController.load(),
       deps.biometricLockController.load(),
+      deps.customRulesController.load(),
       deps.categoryOrderService.load(),
     ]);
     return deps;
@@ -56,10 +61,12 @@ class AppDependencies {
     const smsSource = AndroidSmsSource();
     final smsEventSource = AndroidSmsEventSource();
     const contactsSource = ContactsSource();
+    final customRulesController = CustomRulesController();
     final syncService = MessageSyncService(
       smsSource: smsSource,
       contactsSource: contactsSource,
       messageRepository: messageRepository,
+      customRulesProvider: () => customRulesController.rules,
     );
     final incomingSmsHandler = IncomingSmsHandler(
       eventSource: smsEventSource,
@@ -68,6 +75,10 @@ class AppDependencies {
     final themeController = ThemeController();
     final localeController = LocaleController();
     final biometricLockController = BiometricLockController();
+    final reclassifyMessagesUseCase = ReclassifyMessagesUseCase(
+      repository: messageRepository,
+      contactNumbersLoader: contactsSource.getNormalizedNumbers,
+    );
     final categoryOrderService = CategoryOrderService();
 
     return AppDependencies._(
@@ -81,6 +92,8 @@ class AppDependencies {
       themeController: themeController,
       localeController: localeController,
       biometricLockController: biometricLockController,
+      customRulesController: customRulesController,
+      reclassifyMessagesUseCase: reclassifyMessagesUseCase,
       categoryOrderService: categoryOrderService,
     );
   }
@@ -95,5 +108,7 @@ class AppDependencies {
   final ThemeController themeController;
   final LocaleController localeController;
   final BiometricLockController biometricLockController;
+  final CustomRulesController customRulesController;
+  final ReclassifyMessagesUseCase reclassifyMessagesUseCase;
   final CategoryOrderService categoryOrderService;
 }

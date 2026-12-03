@@ -6,14 +6,16 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.ContactsContract
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
 
 /**
  * Lightweight native classifier used by [SmsProcessingService] to display a
- * localized Persian category label in notifications even when Flutter is closed.
+ * localized category label in notifications even when Flutter is closed.
  */
 object SmsCategoryHelper {
     const val NATIVE_PREFS_NAME = "sms_manager_native_prefs"
     const val KEY_APP_LANGUAGE = "language"
+    const val KEY_CUSTOM_RULES_JSON = "custom_rules_json"
 
     data class CategoryBadge(
         val id: String,
@@ -44,6 +46,17 @@ object SmsCategoryHelper {
     fun classify(context: Context, address: String, body: String): CategoryBadge {
         val isEn = isEnglish(context)
         val contactName = lookupContactName(context, address)
+        val isContact = contactName != null
+
+        val customCategory = matchCustomRule(context, address, body, isContact)
+        if (customCategory != null) {
+            return CategoryBadge(
+                id = customCategory,
+                notificationTitle = badgeTitleForCategory(isEn, customCategory),
+                contactName = contactName,
+            )
+        }
+
         if (contactName != null) {
             return CategoryBadge(
                 id = "contacts",
@@ -100,6 +113,142 @@ object SmsCategoryHelper {
         }
 
         return CategoryBadge("unknown", localizedTitle(isEn, "💬 پیامک جدید", "💬 New SMS"))
+    }
+
+    private fun matchCustomRule(
+        context: Context,
+        address: String,
+        body: String,
+        isContact: Boolean,
+    ): String? {
+        val prefs = context.getSharedPreferences(NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+        val rawJson = prefs.getString(KEY_CUSTOM_RULES_JSON, null) ?: return null
+        if (rawJson.isBlank()) return null
+
+        val rules = try {
+            JSONArray(rawJson)
+        } catch (_: Exception) {
+            return null
+        }
+
+        val normalizedBody = normalizeForRule(body)
+        for (i in 0 until rules.length()) {
+            val obj = rules.optJSONObject(i) ?: continue
+            if (!obj.optBoolean("isEnabled", true)) continue
+            val applyToContacts = obj.optBoolean("applyToContacts", false)
+            if (isContact && !applyToContacts) continue
+
+            val target = obj.optString("targetCategoryId", "")
+            if (target.isEmpty()) continue
+
+            val mode = obj.optString("matchMode", "senderOnly")
+            val senderPattern = obj.optString("senderPattern", "")
+            val keywordsArr = obj.optJSONArray("keywords")
+
+            val senderOk = matchesRuleSender(address, senderPattern)
+            val keywordOk = matchesAnyRuleKeyword(normalizedBody, keywordsArr)
+
+            val matched = when (mode) {
+                "senderOnly" -> senderOk
+                "keywordOnly" -> keywordOk
+                "senderAndKeyword" -> senderOk && keywordOk
+                else -> false
+            }
+            if (matched) return target
+        }
+        return null
+    }
+
+    private fun normalizePhoneForRule(raw: String): String {
+        var s = normalizeDigitsOnly(raw).replace(Regex("[\\s\\-().]"), "")
+        if (s.startsWith("+98")) {
+            s = "0" + s.substring(3)
+        } else if (s.startsWith("0098")) {
+            s = "0" + s.substring(4)
+        } else if (s.startsWith("98") && s.length == 12) {
+            s = "0" + s.substring(2)
+        }
+        return s
+    }
+
+    private fun normalizeDigitsOnly(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                else -> sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun normalizeForRule(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            when (ch) {
+                'ي', 'ى', 'ئ' -> sb.append('ی')
+                'ك' -> sb.append('ک')
+                'ة' -> sb.append('ه')
+                'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
+                in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
+                in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '\u200C', '\u200F', '\u200E' -> Unit
+                else -> sb.append(ch.lowercaseChar())
+            }
+        }
+        return sb.toString().replace(Regex("\\s+"), " ").trim()
+    }
+
+    private fun matchesRuleSender(rawAddress: String, rawPattern: String): Boolean {
+        val trimmedPattern = rawPattern.trim()
+        if (trimmedPattern.isEmpty()) return false
+
+        val normalizedPattern = normalizeForRule(trimmedPattern)
+        val phonePattern = normalizePhoneForRule(trimmedPattern)
+        val cleanAddr = normalizeForRule(rawAddress)
+        val cleanPhoneAddr = normalizePhoneForRule(rawAddress)
+
+        if (normalizedPattern.isEmpty() || (cleanAddr.isEmpty() && cleanPhoneAddr.isEmpty())) {
+            return false
+        }
+
+        val mobileRegex = Regex("^09\\d{9}$")
+        if (mobileRegex.matches(phonePattern) || mobileRegex.matches(cleanPhoneAddr)) {
+            return cleanPhoneAddr == phonePattern || cleanAddr == phonePattern
+        }
+
+        if (cleanAddr == normalizedPattern || (phonePattern.isNotEmpty() && cleanPhoneAddr == phonePattern)) {
+            return true
+        }
+        return cleanAddr.contains(normalizedPattern) ||
+            (phonePattern.isNotEmpty() && cleanPhoneAddr.contains(phonePattern))
+    }
+
+    private fun matchesAnyRuleKeyword(normalizedBody: String, keywordsArr: JSONArray?): Boolean {
+        if (keywordsArr == null || keywordsArr.length() == 0 || normalizedBody.isEmpty()) return false
+        for (i in 0 until keywordsArr.length()) {
+            val kw = normalizeForRule(keywordsArr.optString(i, ""))
+            if (kw.isNotEmpty() && normalizedBody.contains(kw)) return true
+        }
+        return false
+    }
+
+    private fun badgeTitleForCategory(isEn: Boolean, categoryId: String): String {
+        return when (categoryId) {
+            "contacts" -> localizedTitle(isEn, "👤 پیام از مخاطب", "👤 Contact Message")
+            "otp" -> localizedTitle(isEn, "🔑 کد تأیید", "🔑 Verification Code")
+            "bank" -> localizedTitle(isEn, "🏦 پیام بانکی", "🏦 Bank Message")
+            "bill" -> localizedTitle(isEn, "🧾 قبوض و پرداخت", "🧾 Bill & Payment")
+            "government" -> localizedTitle(isEn, "🏛️ خدمات دولتی", "🏛️ Gov Services")
+            "operator" -> localizedTitle(isEn, "📶 اپراتور", "📶 Telecom Operator")
+            "order" -> localizedTitle(isEn, "📦 سفارش و مرسوله", "📦 Order & Delivery")
+            "travel" -> localizedTitle(isEn, "✈️ سفر و رزرو", "✈️ Travel & Booking")
+            "discount" -> localizedTitle(isEn, "🏷️ تخفیف‌ها", "🏷️ Discount Offer")
+            "suspicious" -> localizedTitle(isEn, "⚠️ پیام مشکوک", "⚠️ Suspicious SMS")
+            "promo" -> localizedTitle(isEn, "📢 تبلیغاتی", "📢 Promotional")
+            else -> localizedTitle(isEn, "💬 پیامک جدید", "💬 New SMS")
+        }
     }
 
     private fun lookupContactName(context: Context, address: String): String? {

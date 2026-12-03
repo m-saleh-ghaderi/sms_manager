@@ -104,6 +104,14 @@ class MainActivity : FlutterActivity() {
                         .apply()
                     result.success(null)
                 }
+                "setCustomRules" -> {
+                    val rulesJson = call.argument<String>("rulesJson") ?: "[]"
+                    getSharedPreferences(SmsCategoryHelper.NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(SmsCategoryHelper.KEY_CUSTOM_RULES_JSON, rulesJson)
+                        .apply()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }

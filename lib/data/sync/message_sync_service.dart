@@ -1,6 +1,7 @@
 import '../../core/utils/phone_normalizer.dart';
 import '../../domain/classifier/bank_identifier.dart';
 import '../../domain/classifier/message_classifier.dart';
+import '../../domain/entities/custom_rule.dart';
 import '../../domain/entities/message_entity.dart';
 import '../../domain/entities/sms_entity.dart';
 import '../../domain/repositories/message_repository.dart';
@@ -20,12 +21,14 @@ class MessageSyncService {
     required this.contactsSource,
     required this.messageRepository,
     this.classifier = const MessageClassifier(),
+    this.customRulesProvider,
   });
 
   final SmsSource smsSource;
   final ContactsSource contactsSource;
   final IMessageRepository messageRepository;
   final MessageClassifier classifier;
+  final List<CustomRule> Function()? customRulesProvider;
 
   /// Imports new inbox and sent contact SMS messages into local SQLite.
   ///
@@ -165,26 +168,16 @@ class MessageSyncService {
   MessageEntity _buildEntity(SmsEntity sms, Set<String> contactNumbers) {
     final normalized = normalizePhone(sms.address);
     final senderType = detectSenderType(sms.address, contactNumbers);
+    final customRules = customRulesProvider?.call() ?? const <CustomRule>[];
 
-    // Contacts category is determined by sender type, not body classifier.
-    if (senderType == SenderType.contact) {
-      return MessageEntity(
-        smsId: sms.smsId,
-        address: sms.address,
-        normalizedAddress: normalized,
-        body: sms.body,
-        date: sms.date,
-        isRead: sms.isRead,
-        simSlot: sms.simSlot,
-        senderType: senderType,
-        primaryCategory: 'contacts',
-      );
-    }
-
-    // Run offline rule-based classifier on the message body.
+    // Evaluate user custom rules first, falling back to 'contacts' or built-in
+    // automatic classifier rules.
     final result = classifier.classify(
       body: sms.body,
       senderAddress: sms.address,
+      customRules: customRules,
+      isContact: senderType == SenderType.contact,
+      normalizedSenderAddress: normalized,
     );
 
     return MessageEntity(

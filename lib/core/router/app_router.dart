@@ -8,6 +8,7 @@ import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/inbox/presentation/pages/raw_inbox_page.dart';
 import '../../features/insights/presentation/pages/insights_page.dart';
 import '../../features/security/presentation/pages/biometric_lock_screen.dart';
+import '../../features/settings/presentation/pages/custom_rules_page.dart';
 import '../../features/settings/presentation/pages/settings_page.dart';
 import '../../features/shell/presentation/pages/app_shell.dart';
 import '../../features/splash/presentation/pages/splash_page.dart';
@@ -34,6 +35,7 @@ abstract final class AppRouter {
   static const String homePath = '/home';
   static const String insightsPath = '/insights';
   static const String settingsPath = '/settings';
+  static const String customRulesPath = '/settings/rules';
   static const String inboxPath = '/inbox';
   static const String categoryPath = '/category/:id';
   static const String contactChatPath = '/contacts/chat';
@@ -118,6 +120,12 @@ abstract final class AppRouter {
             lockController: activeLock,
             autoPrompt: autoPromptLock,
           ),
+        ),
+
+        // ── Custom Classification Rules Screen (outside shell) ──
+        GoRoute(
+          path: customRulesPath,
+          builder: (context, state) => const CustomRulesPage(),
         ),
 
         // ── Live SMS Inbox Reader (outside shell) ──

@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import '../../domain/entities/custom_rule.dart';
 import '../../domain/entities/financial_insights.dart';
 import '../security/biometric_lock_controller.dart';
 import '../utils/currency_formatter.dart';
@@ -801,14 +802,144 @@ class AppLocalizations {
       _pick('مدیریت داده و دسته‌بندی', 'Data & Classification');
   String get customRulesTitle => _pick('قوانین سفارشی کاربر', 'Custom Rules');
   String get customRulesSubtitle => _pick(
-        'تعریف قانون دسته‌بندی برای فرستنده‌های خاص',
-        'Define categorization rules for specific senders',
+        'تعریف قانون دسته‌بندی برای سرشماره یا کلمه کلیدی',
+        'Route senders or keywords to chosen folders',
       );
+  String customRulesActiveCountSubtitle(int activeCount, int totalCount) {
+    if (totalCount == 0) return customRulesSubtitle;
+    if (isPersian) {
+      return digits('$activeCount قانون فعال از $totalCount قانون');
+    }
+    return '$activeCount active of $totalCount ${totalCount == 1 ? 'rule' : 'rules'}';
+  }
+
+  String get rulesPriorityHint => _pick(
+        'قوانین از بالا به پایین بررسی می‌شوند و بالاتر از دسته‌بندی خودکار هستند. برای تغییر اولویت، بکشید.',
+        'Rules evaluate top-to-bottom above auto-classification. Drag to reorder priority.',
+      );
+  String get noCustomRulesTitle =>
+      _pick('هنوز قانونی تعریف نشده است', 'No Custom Rules Yet');
+  String get noCustomRulesSubtitle => _pick(
+        'می‌توانید تعیین کنید پیامک‌های یک سرشماره یا شامل یک کلمه کلیدی خاص همیشه به چه پوشه‌ای بروند.',
+        'Specify which folder messages from a sender or matching keywords should always go into.',
+      );
+  String get addRuleButton => _pick('افزودن قانون', 'Add Rule');
+  String get newRuleTitle => _pick('قانون جدید', 'New Rule');
+  String get editRuleTitle => _pick('ویرایش قانون', 'Edit Rule');
+  String get targetFolderLabel => _pick('پوشه مقصد', 'Target Folder');
+  String get matchConditionLabel => _pick('شرط تطابق', 'Match Condition');
+  String ruleMatchModeLabel(CustomRuleMatchMode mode) {
+    return switch (mode) {
+      CustomRuleMatchMode.senderOnly => _pick('سرشماره', 'Sender'),
+      CustomRuleMatchMode.keywordOnly => _pick('کلمه کلیدی', 'Keyword'),
+      CustomRuleMatchMode.senderAndKeyword =>
+        _pick('هر دو', 'Both'),
+    };
+  }
+
+  String get senderPatternLabel =>
+      _pick('شماره یا سرشماره فرستنده', 'Sender / Short Code');
+  String get senderPatternHint => _pick(
+        'مثال: 300077 یا 09123456789 یا Digikala',
+        'e.g. 300077, 09123456789, or Digikala',
+      );
+  String get keywordsLabel =>
+      _pick('کلمات کلیدی در متن (با ویرگول جدا کنید)', 'Body Keywords (comma-separated)');
+  String get keywordsHint => _pick(
+        'مثال: فاکتور، سفارش، کد پیگیری',
+        'e.g. invoice, order, voucher',
+      );
+  String get ruleNameOptionalLabel =>
+      _pick('نام قانون (اختیاری)', 'Rule Name (Optional)');
+  String get ruleNameOptionalHint => _pick(
+        'مثال: پیامک‌های شرکت آب',
+        'e.g. Water Utility Bills',
+      );
+  String get applyToContactsLabel => _pick(
+        'اعمال روی پیام‌های مخاطبین ذخیره‌شده',
+        'Also apply to saved contacts',
+      );
+  String get applyToContactsSubtitle => _pick(
+        'در حالت عادی، پیام مخاطبین در پوشه «مخاطبین» باقی می‌ماند.',
+        'By default, saved contacts stay in the Contacts folder.',
+      );
+  String get includesContactsBadge => _pick('شامل مخاطبین', 'Includes contacts');
+  String get saveRuleButton => _pick('ذخیره قانون', 'Save Rule');
+  String get deleteRuleAction => _pick('حذف قانون', 'Delete Rule');
+  String get editRuleAction => _pick('ویرایش', 'Edit');
+  String get senderRequiredError => _pick(
+        'لطفاً سرشماره یا فرستنده را وارد کنید.',
+        'Please enter a sender or short code.',
+      );
+  String get keywordRequiredError => _pick(
+        'لطفاً حداقل یک کلمه کلیدی وارد کنید.',
+        'Please enter at least one keyword.',
+      );
+  String ruleFromSenderSummary(String sender) =>
+      _pick('فرستنده: $sender', 'From: $sender');
+  String ruleKeywordsSummary(List<String> keywords) => _pick(
+        'کلمات کلیدی: ${keywords.join('، ')}',
+        'Keywords: ${keywords.join(', ')}',
+      );
+  String get ruleSavedAskReclassify => _pick(
+        'قانون ذخیره شد. روی همه پیام‌های قبلی بازاجرا شود؟',
+        'Rule saved. Re-run across existing messages now?',
+      );
+  String get reclassifyNowAction => _pick('بازاجرا', 'Re-run');
+
   String get reclassifyTitle =>
       _pick('دسته‌بندی مجدد همه پیام‌ها', 'Re-classify All Messages');
   String get reclassifySubtitle => _pick(
-        'اعمال مجدد الگوریتم روی صندوق پیام',
-        'Re-run smart classifier across local messages',
+        'بازاجرای قوانین سفارشی و الگوریتم روی کل دیتابیس محلی',
+        'Re-apply custom rules and smart classifier across local DB',
+      );
+  String get reclassifyDialogTitle =>
+      _pick('بازاجرای دسته‌بندی کل پیام‌ها', 'Re-classify Local Messages');
+  String get reclassifyPreviewLoading => _pick(
+        'در حال بررسی پیام‌های دیتابیس محلی...',
+        'Analyzing local database messages...',
+      );
+  String reclassifyTotalScanned(int count) => isPersian
+      ? digits('کل پیام‌های بررسی‌شده: $count')
+      : 'Total messages scanned: $count';
+  String reclassifyMovedCount(int count) => isPersian
+      ? digits('تعداد پیام‌های تغییر پوشه: $count')
+      : 'Messages changing folder: $count';
+  String reclassifyCustomRuleMatched(int count) => isPersian
+      ? digits('تطابق با قوانین سفارشی: $count')
+      : 'Matched by custom rules: $count';
+  String reclassifySkippedManual(int count) => isPersian
+      ? digits('تغییرات دستی حفظ‌شده: $count')
+      : 'Manual overrides preserved: $count';
+  String get reclassifyNoChangesNeeded => _pick(
+        'همه پیامک‌ها هم‌اکنون در پوشه صحیح خود قرار دارند.',
+        'All messages are already in their matching folders.',
+      );
+  String get reclassifyExecuteButton =>
+      _pick('اجرای دسته‌بندی مجدد', 'Apply Re-classification');
+  String reclassifyDoneMessage(int movedCount, int updatedMetaCount) {
+    if (movedCount == 0 && updatedMetaCount == 0) {
+      return reclassifyNoChangesNeeded;
+    }
+    if (isPersian) {
+      return digits('$movedCount پیام به پوشه جدید منتقل شد');
+    }
+    return movedCount == 1
+        ? '1 message moved to its updated folder'
+        : '$movedCount messages moved to updated folders';
+  }
+
+  String get moveFolderAction => _pick('تغییر پوشه', 'Move Folder');
+  String get createRuleFromSenderAction =>
+      _pick('ساخت قانون از فرستنده', 'Create Rule');
+  String get chooseFolderForMessageTitle =>
+      _pick('انتقال پیام به پوشه دیگر', 'Move Message to Folder');
+  String get manualOverrideBadge => _pick('انتخاب دستی', 'Manual');
+  String get resetAutoCategoryAction =>
+      _pick('بازگشت به دسته‌بندی خودکار', 'Reset to Auto');
+  String messageMovedToFolderNotice(String folderName) => _pick(
+        'پیام به پوشه «$folderName» منتقل شد',
+        'Message moved to "$folderName"',
       );
   String get phaseTwoNotice => _pick(
         'این قابلیت در فاز بعدی فعال می‌شود',

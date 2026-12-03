@@ -1,6 +1,8 @@
 import 'package:flutter/foundation.dart';
 
+import '../../core/utils/phone_normalizer.dart';
 import '../../core/utils/text_normalizer.dart';
+import '../entities/custom_rule.dart';
 import '../entities/message_entity.dart';
 import 'bank_identifier.dart';
 
@@ -14,6 +16,7 @@ class ClassificationResult {
     this.bankName,
     this.balanceRial,
     this.cardTail,
+    this.matchedCustomRuleId,
   });
 
   /// The primary category ID (e.g. `'bank'`, `'otp'`).
@@ -34,30 +37,70 @@ class ClassificationResult {
   /// Last 4 digits of card/account number when present (e.g. `'4532'`).
   final String? cardTail;
 
+  /// Non-null when [categoryId] was assigned by a user [CustomRule].
+  final String? matchedCustomRuleId;
+
+  bool get matchedByCustomRule => matchedCustomRuleId != null;
+
   @override
   String toString() =>
-      'ClassificationResult(cat: $categoryId, bank: $bankName, amount: $amountRial, balance: $balanceRial, card: $cardTail, tx: $txType)';
+      'ClassificationResult(cat: $categoryId, bank: $bankName, amount: $amountRial, balance: $balanceRial, card: $cardTail, tx: $txType, rule: $matchedCustomRuleId)';
 }
 
 /// Offline rule-based classifier for Iranian SMS messages.
 ///
 /// Classifies messages into one of 12 automatic categories based on
-/// keyword phrases, regex patterns, and sender address heuristics.
-/// Categories `contacts`, `recent`, and `starred` are
-/// handled elsewhere (by sender type or user action).
+/// user-defined [CustomRule]s first (higher priority than automatic rules),
+/// followed by built-in keyword phrases, regex patterns, and sender heuristics.
 ///
-/// Rule priority: OTP → Bank → Bill → Government → Operator →
+/// Built-in priority: OTP → Bank → Bill → Government → Operator →
 /// Order → Travel → Discount → Suspicious → Promo → Unknown.
 class MessageClassifier {
   const MessageClassifier();
 
-  /// Classifies a single SMS based on its [body] and [senderAddress].
+  /// Classifies a single SMS based on its [body], [senderAddress], and
+  /// optional priority-ordered [customRules].
   ClassificationResult classify({
     required String body,
     required String senderAddress,
+    List<CustomRule> customRules = const [],
+    bool isContact = false,
+    String? normalizedSenderAddress,
   }) {
     final text = normalizeText(body);
     final addr = normalizeText(senderAddress);
+    final normPhone = normalizedSenderAddress ?? normalizePhone(senderAddress);
+
+    // ── 0. User Custom Rules (highest automatic priority) ──
+    for (final rule in customRules) {
+      if (!rule.matches(
+        address: senderAddress,
+        normalizedAddress: normPhone,
+        body: body,
+        isContact: isContact,
+      )) {
+        continue;
+      }
+
+      if (rule.targetCategoryId == 'bank') {
+        return _extractBankMetadata(
+          text: text,
+          rawBody: body,
+          rawAddress: senderAddress,
+          addr: addr,
+          matchedCustomRuleId: rule.id,
+        );
+      }
+
+      return ClassificationResult(
+        categoryId: rule.targetCategoryId,
+        matchedCustomRuleId: rule.id,
+      );
+    }
+
+    if (isContact) {
+      return const ClassificationResult(categoryId: 'contacts');
+    }
 
     // ── 1. OTP / Verification Code (highest priority) ──
     if (_matchesOtp(text)) {
@@ -268,10 +311,50 @@ class MessageClassifier {
 
     if (!isBank) return null;
 
+    return _extractBankMetadata(
+      text: text,
+      rawBody: rawBody,
+      rawAddress: rawAddress,
+      addr: addr,
+      knownBank: knownBank,
+    );
+  }
+
+  /// Extracts structured financial metadata for messages assigned to `'bank'`
+  /// (either automatically or via a user [CustomRule]).
+  ClassificationResult extractBankMetadata({
+    required String body,
+    required String senderAddress,
+    String? matchedCustomRuleId,
+  }) {
+    final text = normalizeText(body);
+    final addr = normalizeText(senderAddress);
+    return _extractBankMetadata(
+      text: text,
+      rawBody: body,
+      rawAddress: senderAddress,
+      addr: addr,
+      matchedCustomRuleId: matchedCustomRuleId,
+    );
+  }
+
+  ClassificationResult _extractBankMetadata({
+    required String text,
+    required String rawBody,
+    required String rawAddress,
+    required String addr,
+    String? knownBank,
+    String? matchedCustomRuleId,
+  }) {
+    final resolvedKnown = knownBank ??
+        BankIdentifier.matchKnownBank(
+          normalizedText: text,
+          normalizedAddress: addr,
+        );
     final tx = _parseTransaction(text);
     final balanceRial = _parseBalance(text);
     final cardTail = _parseCardTail(text);
-    final bankName = knownBank ??
+    final bankName = resolvedKnown ??
         BankIdentifier.resolveBankName(rawBody: rawBody, rawAddress: rawAddress);
 
     return ClassificationResult(
@@ -281,6 +364,7 @@ class MessageClassifier {
       bankName: bankName,
       balanceRial: balanceRial,
       cardTail: cardTail,
+      matchedCustomRuleId: matchedCustomRuleId,
     );
   }
 
