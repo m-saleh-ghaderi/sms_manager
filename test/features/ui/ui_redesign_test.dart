@@ -1,0 +1,368 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sms_manager/core/localization/app_localizations.dart';
+import 'package:sms_manager/core/localization/locale_controller.dart';
+import 'package:sms_manager/core/services/category_order_service.dart';
+import 'package:sms_manager/core/theme/app_colors.dart';
+import 'package:sms_manager/core/theme/app_semantic_colors.dart';
+import 'package:sms_manager/core/theme/app_text_styles.dart';
+import 'package:sms_manager/core/theme/app_theme.dart';
+import 'package:sms_manager/core/utils/otp_extractor.dart';
+import 'package:sms_manager/data/sources/contacts_source.dart';
+import 'package:sms_manager/data/sources/sms_source.dart';
+import 'package:sms_manager/data/sync/message_sync_service.dart';
+import 'package:sms_manager/domain/entities/category_count.dart';
+import 'package:sms_manager/domain/entities/message_entity.dart';
+import 'package:sms_manager/domain/entities/sms_entity.dart';
+import 'package:sms_manager/domain/repositories/message_repository.dart';
+import 'package:sms_manager/features/home/presentation/pages/home_page.dart';
+import 'package:sms_manager/features/inbox/presentation/widgets/message_tile.dart';
+import 'package:sms_manager/features/insights/presentation/pages/insights_page.dart';
+
+class _EmptySmsSource implements SmsSource {
+  const _EmptySmsSource();
+
+  @override
+  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) async =>
+      const [];
+
+  @override
+  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100}) async =>
+      const [];
+
+  @override
+  Future<bool> dialNumber(String phoneNumber) async => true;
+
+  @override
+  Future<int> getInboxCount() async => 0;
+
+  @override
+  Future<int?> findRecentSmsId({
+    required String address,
+    required String body,
+    DateTime? minDate,
+  }) async =>
+      null;
+}
+
+class _EmptyContactsSource extends ContactsSource {
+  const _EmptyContactsSource();
+
+  @override
+  Future<Set<String>> getNormalizedNumbers() async => const {};
+
+  @override
+  Future<Map<String, String>> getContactNamesByPhone() async => const {};
+}
+
+class _FakeUiRepository implements IMessageRepository {
+  _FakeUiRepository(this._messages);
+
+  final List<MessageEntity> _messages;
+  final StreamController<void> _changes = StreamController<void>.broadcast();
+
+  void dispose() {
+    _changes.close();
+  }
+
+  @override
+  Future<int?> getLatestSmsId({bool isOutgoing = false}) async => null;
+
+  @override
+  Future<List<MessageEntity>> getBankMessagesNeedingBackfill() async => const [];
+
+  @override
+  Stream<Map<String, CategoryCount>> watchCategoryCounts({int? simSlot}) async* {
+    Map<String, CategoryCount> compute() {
+      final filtered = simSlot == null
+          ? _messages
+          : _messages.where((m) => m.simSlot == simSlot);
+      final map = <String, CategoryCount>{};
+      for (final msg in filtered) {
+        final cur = map[msg.primaryCategory] ?? CategoryCount.zero;
+        map[msg.primaryCategory] = CategoryCount(
+          total: cur.total + 1,
+          unread: cur.unread + (msg.isRead ? 0 : 1),
+        );
+      }
+      return map;
+    }
+
+    yield compute();
+    await for (final _ in _changes.stream) {
+      yield compute();
+    }
+  }
+
+  @override
+  Stream<List<String>> watchDistinctBanks({int? simSlot}) async* {
+    final banks = _messages
+        .where(
+          (m) =>
+              m.primaryCategory == 'bank' &&
+              (simSlot == null || m.simSlot == simSlot) &&
+              m.bankName != null,
+        )
+        .map((m) => m.bankName!)
+        .toSet()
+        .toList();
+    yield banks;
+  }
+
+  @override
+  Stream<List<MessageEntity>> watchBankBalanceMessages({
+    int? simSlot,
+    String? bankName,
+  }) async* {
+    yield _messages
+        .where(
+          (m) =>
+              m.primaryCategory == 'bank' &&
+              m.balanceRial != null &&
+              (simSlot == null || m.simSlot == simSlot) &&
+              (bankName == null || m.bankName == bankName),
+        )
+        .toList();
+  }
+
+  @override
+  Stream<List<MessageEntity>> watchBankTransactions({
+    int? simSlot,
+    String? bankName,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async* {
+    yield _messages
+        .where(
+          (m) =>
+              m.primaryCategory == 'bank' &&
+              (simSlot == null || m.simSlot == simSlot) &&
+              (bankName == null || m.bankName == bankName) &&
+              (startDate == null || !m.date.isBefore(startDate)) &&
+              (endDate == null || !m.date.isAfter(endDate)),
+        )
+        .toList();
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  group('Design System & Accessibility Foundations', () {
+    test('AppTheme registers Trust Navy light/dark palettes and semantic tokens', () {
+      final lightSemantic = AppTheme.light.extension<AppSemanticColors>();
+      final darkSemantic = AppTheme.dark.extension<AppSemanticColors>();
+
+      expect(lightSemantic, isNotNull);
+      expect(darkSemantic, isNotNull);
+      expect(AppTheme.light.scaffoldBackgroundColor, AppColors.lightBackground);
+      expect(AppTheme.dark.scaffoldBackgroundColor, AppColors.darkBackground);
+
+      // Bill category accent was fixed from pale yellow (#FDD835) to readable amber.
+      final readableBillLight = AppSemanticColors.readableAccent(
+        AppColors.bill,
+        Brightness.light,
+      );
+      expect(readableBillLight.computeLuminance(), lessThan(0.25));
+
+      final tabStyle = AppTextStyles.tabular(AppTextStyles.textTheme.bodyMedium);
+      expect(tabStyle.fontFeatures, contains(const FontFeature.tabularFigures()));
+    });
+
+    test('extractOtpCode extracts Persian & ASCII codes while ignoring card masks & amounts', () {
+      expect(extractOtpCode('کد تایید شما: ۴۸۲۹۱۲'), '482912');
+      expect(extractOtpCode('Your login OTP is 930124.'), '930124');
+      expect(
+        extractOtpCode('بانک ملت\nبرداشت 150,000 ریال از کارت *4532'),
+        isNull,
+      );
+    });
+  });
+
+  group('Phase 2 & 3 Redesigned Widgets', () {
+    setUp(() {
+      SharedPreferences.setMockInitialValues({});
+    });
+
+    testWidgets('HomePage renders hero summary, SIM pills, no dead tune icon, and accessible Edit Order mode', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final repo = _FakeUiRepository([
+        MessageEntity(
+          smsId: 1,
+          address: 'BANK',
+          normalizedAddress: 'BANK',
+          body: 'واریز 100,000 ریال',
+          date: DateTime(2026, 12, 1),
+          isRead: false,
+          simSlot: 1,
+          primaryCategory: 'bank',
+        ),
+        MessageEntity(
+          smsId: 2,
+          address: 'OTP',
+          normalizedAddress: 'OTP',
+          body: 'رمز پویا: ۱۲۳۴۵۶',
+          date: DateTime(2026, 12, 1),
+          isRead: false,
+          simSlot: 2,
+          primaryCategory: 'otp',
+        ),
+      ]);
+      addTearDown(repo.dispose);
+
+      final sync = MessageSyncService(
+        smsSource: const _EmptySmsSource(),
+        contactsSource: const _EmptyContactsSource(),
+        messageRepository: repo,
+      );
+      final orderService = CategoryOrderService();
+      await orderService.load();
+      final initialFirst = orderService.loadOrder().first;
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(textScaler: TextScaler.linear(1.25)),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('fa'),
+            supportedLocales: LocaleController.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: HomePage(
+              repository: repo,
+              syncService: sync,
+              categoryOrderService: orderService,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Dead tune icon button was removed from HomeSearchBar.
+      expect(find.byIcon(Icons.tune), findsNothing);
+      expect(find.byIcon(Icons.tune_rounded), findsNothing);
+      // Hero summary shows unread/total counts and OTP shortcut.
+      expect(find.text('خوانده‌نشده'), findsOneWidget);
+      expect(find.text('کل پیام‌ها'), findsOneWidget);
+      expect(find.textContaining('کدهای تأیید'), findsOneWidget);
+
+      // Toggle Edit Order mode and move first card down using single-tap accessible button.
+      await tester.tap(find.byTooltip('ویرایش ترتیب پوشه‌ها'));
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('دکمه‌های بالا/پایین'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byTooltip('انتقال به پایین').first);
+      await tester.pumpAndSettle();
+      expect(orderService.loadOrder().first, isNot(equals(initialFirst)));
+    });
+
+    testWidgets('MessageTile shows 1-tap OTP copy pill and copies ASCII digits to clipboard', (tester) async {
+      String? copiedClipboardText;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedClipboardText =
+              (call.arguments as Map<dynamic, dynamic>)['text'] as String?;
+        }
+        return null;
+      });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+
+      final otpMsg = MessageEntity(
+        smsId: 42,
+        address: 'Vandar',
+        normalizedAddress: 'Vandar',
+        body: 'کد تایید ورود شما: ۴۸۲۹۱۲',
+        date: DateTime(2026, 12, 3, 12, 0),
+        isRead: false,
+        simSlot: 1,
+        primaryCategory: 'otp',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('fa'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: MessageTile(message: otpMsg),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('کپی کد: ۴۸۲۹۱۲'), findsOneWidget);
+      await tester.tap(find.text('کپی کد: ۴۸۲۹۱۲'));
+      await tester.pumpAndSettle();
+
+      expect(copiedClipboardText, '482912');
+      expect(find.text('کد ۴۸۲۹۱۲ در حافظه کپی شد'), findsOneWidget);
+    });
+
+    testWidgets('InsightsPage renders Hero BalanceCard, Chart, and SliverList cleanly on 360px Dark Mode with reduced motion', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(360, 780));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final now = DateTime.now();
+      final repo = _FakeUiRepository([
+        MessageEntity(
+          smsId: 101,
+          address: 'BANKMELLAT',
+          normalizedAddress: 'BANKMELLAT',
+          body: 'بانک ملت واریز 5,000,000 ریال مانده 12,000,000 ریال',
+          date: now.subtract(const Duration(days: 2)),
+          isRead: true,
+          simSlot: 1,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          amountRial: 5000000,
+          balanceRial: 12000000,
+          txType: TransactionType.credit,
+          cardTail: '4532',
+        ),
+      ]);
+      addTearDown(repo.dispose);
+
+      final sync = MessageSyncService(
+        smsSource: const _EmptySmsSource(),
+        contactsSource: const _EmptyContactsSource(),
+        messageRepository: repo,
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            theme: AppTheme.dark,
+            locale: const Locale('fa'),
+            supportedLocales: LocaleController.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: InsightsPage(repository: repo, syncService: sync),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('مجموع کل موجودی بانک‌ها'), findsOneWidget);
+      expect(find.text('تراکنش‌های بانکی (۱)'), findsOneWidget);
+      expect(find.text('واریز'), findsWidgets);
+      expect(find.text('برداشت'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+  });
+}

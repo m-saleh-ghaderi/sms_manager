@@ -9,6 +9,8 @@ import '../../../../core/router/app_router.dart';
 import '../../../../core/security/biometric_lock_controller.dart';
 import '../../../../core/services/custom_rules_controller.dart';
 import '../../../../core/services/notifications_controller.dart';
+import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../domain/usecases/reclassify_messages_usecase.dart';
 import '../../../security/presentation/widgets/pin_dialogs.dart';
@@ -502,6 +504,7 @@ class _SettingsPageState extends State<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final platformBrightness = MediaQuery.platformBrightnessOf(context);
 
@@ -510,249 +513,405 @@ class _SettingsPageState extends State<SettingsPage> {
         title: Text(l10n.settingsTitle),
       ),
       body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
         children: [
-          // App Header Card
-          Padding(
+          // Hero App Header Card
+          Container(
             padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: AlignmentDirectional.topStart,
+                end: AlignmentDirectional.bottomEnd,
+                colors: [semantic.heroStart, semantic.heroEnd],
+              ),
+              borderRadius: BorderRadius.circular(18),
+            ),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor: theme.colorScheme.primaryContainer,
+                Container(
+                  width: 54,
+                  height: 54,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
                   child: Icon(
                     Icons.mark_chat_read_rounded,
-                    size: 32,
-                    color: theme.colorScheme.primary,
+                    size: 28,
+                    color: semantic.onHero,
                   ),
                 ),
-                const SizedBox(width: 16),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.appName,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.appName,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: semantic.onHero,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.appVersionOffline,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      const SizedBox(height: 3),
+                      Text(
+                        l10n.appVersionOffline,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: semantic.onHeroMuted,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ],
             ),
           ),
-          const Divider(),
 
           // Section 1: Appearance & Display
           _SectionHeader(title: l10n.sectionAppearance),
-          ListenableBuilder(
-            listenable: _themeController,
-            builder: (context, _) {
-              final currentMode = _themeController.themeMode;
-              final isDark = _themeController.isDarkActive(platformBrightness);
+          Card(
+            child: Column(
+              children: [
+                ListenableBuilder(
+                  listenable: _themeController,
+                  builder: (context, _) {
+                    final currentMode = _themeController.themeMode;
+                    final isDark =
+                        _themeController.isDarkActive(platformBrightness);
 
-              return Column(
-                children: [
-                  ListTile(
-                    leading: Icon(_themeModeIcon(currentMode)),
-                    title: Text(l10n.themeSettingTitle),
-                    subtitle: Text(l10n.themeModeLabel(currentMode)),
-                    trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
-                    onTap: _showThemePickerSheet,
-                  ),
-                  SwitchListTile(
-                    secondary: Icon(
-                      isDark
-                          ? Icons.dark_mode_rounded
-                          : Icons.light_mode_outlined,
+                    return Column(
+                      children: [
+                        ListTile(
+                          leading: _SettingIconBox(
+                            icon: _themeModeIcon(currentMode),
+                            color: theme.colorScheme.primary,
+                          ),
+                          title: Text(l10n.themeSettingTitle),
+                          subtitle: Text(l10n.themeModeLabel(currentMode)),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 15,
+                          ),
+                          onTap: _showThemePickerSheet,
+                        ),
+                        const Divider(height: 1),
+                        SwitchListTile(
+                          secondary: _SettingIconBox(
+                            icon: isDark
+                                ? Icons.dark_mode_rounded
+                                : Icons.light_mode_outlined,
+                            color: AppColors.discount,
+                          ),
+                          title: Text(l10n.darkModeSwitchTitle),
+                          subtitle: Text(
+                            isDark
+                                ? l10n.darkModeEnabled
+                                : l10n.darkModeDisabled,
+                          ),
+                          value: isDark,
+                          onChanged: (enabled) {
+                            _themeController.setThemeMode(
+                              enabled ? ThemeMode.dark : ThemeMode.light,
+                            );
+                          },
+                        ),
+                      ],
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                ListenableBuilder(
+                  listenable: _localeController,
+                  builder: (context, _) => ListTile(
+                    leading: const _SettingIconBox(
+                      icon: Icons.language_rounded,
+                      color: AppColors.travel,
                     ),
-                    title: Text(l10n.darkModeSwitchTitle),
-                    subtitle: Text(
-                      isDark ? l10n.darkModeEnabled : l10n.darkModeDisabled,
+                    title: Text(l10n.languageSettingTitle),
+                    subtitle: Text(l10n.currentLanguageName),
+                    trailing: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 15,
                     ),
-                    value: isDark,
-                    onChanged: (enabled) {
-                      _themeController.setThemeMode(
-                        enabled ? ThemeMode.dark : ThemeMode.light,
-                      );
-                    },
+                    onTap: _showLanguagePickerSheet,
                   ),
-                ],
-              );
-            },
-          ),
-          ListenableBuilder(
-            listenable: _localeController,
-            builder: (context, _) => ListTile(
-              leading: const Icon(Icons.language_rounded),
-              title: Text(l10n.languageSettingTitle),
-              subtitle: Text(l10n.currentLanguageName),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
-              onTap: _showLanguagePickerSheet,
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const _SettingIconBox(
+                    icon: Icons.font_download_outlined,
+                    color: AppColors.unknown,
+                  ),
+                  title: Text(l10n.fontSettingTitle),
+                  subtitle: Text(l10n.fontSettingSubtitle),
+                  trailing: _SettingStatusBadge(label: l10n.builtInBadge),
+                ),
+              ],
             ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.font_download_outlined),
-            title: Text(l10n.fontSettingTitle),
-            subtitle: Text(l10n.fontSettingSubtitle),
           ),
 
           // Section 2: Security & Privacy
           _SectionHeader(title: l10n.sectionSecurity),
-          ListenableBuilder(
-            listenable: _biometricController,
-            builder: (context, _) {
-              final isLockedEnabled = _biometricController.isEnabled;
-              return Column(
-                children: [
-                  SwitchListTile(
-                    secondary: Icon(
-                      isLockedEnabled
-                          ? Icons.lock_rounded
-                          : Icons.fingerprint_rounded,
-                    ),
-                    title: Text(l10n.biometricTitle),
-                    subtitle: Text(
-                      isLockedEnabled
-                          ? l10n.biometricEnabledSubtitle(
-                              _biometricController.scope,
-                            )
-                          : l10n.biometricSubtitle,
-                    ),
-                    value: isLockedEnabled,
-                    onChanged: _handleBiometricToggle,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.shield_outlined),
-                    title: Text(l10n.lockScopeTitle),
-                    subtitle: Text(
-                      l10n.lockScopeLabel(_biometricController.scope),
-                    ),
-                    trailing: const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 15,
-                    ),
-                    onTap: _showLockScopeSheet,
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.pin_outlined),
-                    title: Text(l10n.backupPinTitle),
-                    subtitle: Text(
-                      _biometricController.hasFallbackPin
-                          ? l10n.backupPinSetSubtitle
-                          : l10n.backupPinNotSetSubtitle,
-                    ),
-                    trailing: const Icon(
-                      Icons.arrow_forward_ios_rounded,
-                      size: 15,
-                    ),
-                    onTap: _handleBackupPinTap,
-                  ),
-                ],
-              );
-            },
-          ),
-          ListenableBuilder(
-            listenable: _notificationsController,
-            builder: (context, _) {
-              final notifEnabled = _notificationsController.isEnabled;
-              return SwitchListTile(
-                secondary: Icon(
-                  notifEnabled
-                      ? Icons.notifications_active_outlined
-                      : Icons.notifications_off_outlined,
+          Card(
+            child: Column(
+              children: [
+                ListenableBuilder(
+                  listenable: _biometricController,
+                  builder: (context, _) {
+                    final isLockedEnabled = _biometricController.isEnabled;
+                    return Column(
+                      children: [
+                        SwitchListTile(
+                          secondary: _SettingIconBox(
+                            icon: isLockedEnabled
+                                ? Icons.lock_rounded
+                                : Icons.fingerprint_rounded,
+                            color: AppColors.bank,
+                          ),
+                          title: Text(l10n.biometricTitle),
+                          subtitle: Text(
+                            isLockedEnabled
+                                ? l10n.biometricEnabledSubtitle(
+                                    _biometricController.scope,
+                                  )
+                                : l10n.biometricSubtitle,
+                          ),
+                          value: isLockedEnabled,
+                          onChanged: _handleBiometricToggle,
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const _SettingIconBox(
+                            icon: Icons.shield_outlined,
+                            color: AppColors.order,
+                          ),
+                          title: Text(l10n.lockScopeTitle),
+                          subtitle: Text(
+                            l10n.lockScopeLabel(_biometricController.scope),
+                          ),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 15,
+                          ),
+                          onTap: _showLockScopeSheet,
+                        ),
+                        const Divider(height: 1),
+                        ListTile(
+                          leading: const _SettingIconBox(
+                            icon: Icons.pin_outlined,
+                            color: AppColors.bill,
+                          ),
+                          title: Text(l10n.backupPinTitle),
+                          subtitle: Text(
+                            _biometricController.hasFallbackPin
+                                ? l10n.backupPinSetSubtitle
+                                : l10n.backupPinNotSetSubtitle,
+                          ),
+                          trailing: const Icon(
+                            Icons.arrow_forward_ios_rounded,
+                            size: 15,
+                          ),
+                          onTap: _handleBackupPinTap,
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                title: Text(l10n.notificationsTitle),
-                subtitle: Text(
-                  notifEnabled
-                      ? l10n.notificationsSubtitle
-                      : l10n.notificationsDisabledSubtitle,
+                const Divider(height: 1),
+                ListenableBuilder(
+                  listenable: _notificationsController,
+                  builder: (context, _) {
+                    final notifEnabled = _notificationsController.isEnabled;
+                    return SwitchListTile(
+                      secondary: _SettingIconBox(
+                        icon: notifEnabled
+                            ? Icons.notifications_active_outlined
+                            : Icons.notifications_off_outlined,
+                        color: notifEnabled
+                            ? AppColors.contacts
+                            : AppColors.unknown,
+                      ),
+                      title: Text(l10n.notificationsTitle),
+                      subtitle: Text(
+                        notifEnabled
+                            ? l10n.notificationsSubtitle
+                            : l10n.notificationsDisabledSubtitle,
+                      ),
+                      value: notifEnabled,
+                      onChanged: _handleNotificationsToggle,
+                    );
+                  },
                 ),
-                value: notifEnabled,
-                onChanged: _handleNotificationsToggle,
-              );
-            },
+              ],
+            ),
           ),
 
           // Section 3: Data & Classification
           _SectionHeader(title: l10n.sectionData),
-          ListenableBuilder(
-            listenable: _customRulesController,
-            builder: (context, _) => ListTile(
-              leading: const Icon(Icons.rule_rounded),
-              title: Text(l10n.customRulesTitle),
-              subtitle: Text(
-                l10n.customRulesActiveCountSubtitle(
-                  _customRulesController.activeCount,
-                  _customRulesController.rules.length,
-                ),
-              ),
-              trailing: const Icon(Icons.arrow_forward_ios_rounded, size: 15),
-              onTap: () {
-                if (GoRouter.maybeOf(context) != null &&
-                    widget.customRulesController == null &&
-                    widget.reclassifyUseCase == null) {
-                  context.push(AppRouter.customRulesPath);
-                } else {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => CustomRulesPage(
-                        rulesController: _customRulesController,
-                        reclassifyUseCase: widget.reclassifyUseCase,
+          Card(
+            child: Column(
+              children: [
+                ListenableBuilder(
+                  listenable: _customRulesController,
+                  builder: (context, _) => ListTile(
+                    leading: const _SettingIconBox(
+                      icon: Icons.rule_rounded,
+                      color: AppColors.discount,
+                    ),
+                    title: Text(l10n.customRulesTitle),
+                    subtitle: Text(
+                      l10n.customRulesActiveCountSubtitle(
+                        _customRulesController.activeCount,
+                        _customRulesController.rules.length,
                       ),
                     ),
-                  );
-                }
-              },
+                    trailing: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 15,
+                    ),
+                    onTap: () {
+                      if (GoRouter.maybeOf(context) != null &&
+                          widget.customRulesController == null &&
+                          widget.reclassifyUseCase == null) {
+                        context.push(AppRouter.customRulesPath);
+                      } else {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => CustomRulesPage(
+                              rulesController: _customRulesController,
+                              reclassifyUseCase: widget.reclassifyUseCase,
+                            ),
+                          ),
+                        );
+                      }
+                    },
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const _SettingIconBox(
+                    icon: Icons.sync_rounded,
+                    color: AppColors.recent,
+                  ),
+                  title: Text(l10n.reclassifyTitle),
+                  subtitle: Text(l10n.reclassifySubtitle),
+                  trailing: const Icon(
+                    Icons.arrow_forward_ios_rounded,
+                    size: 15,
+                  ),
+                  onTap: () async {
+                    final report = await showReclassifyAllDialog(
+                      context,
+                      rulesController: _customRulesController,
+                      useCase: widget.reclassifyUseCase,
+                    );
+                    if (!context.mounted || report == null) return;
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            context.l10n.reclassifyDoneMessage(
+                              report.movedCount,
+                              report.metadataUpdatedCount,
+                            ),
+                          ),
+                        ),
+                      );
+                  },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const _SettingIconBox(
+                    icon: Icons.backup_outlined,
+                    color: AppColors.government,
+                  ),
+                  title: Text(l10n.backupTitle),
+                  subtitle: Text(l10n.backupSubtitle),
+                  trailing: _SettingStatusBadge(label: l10n.comingSoonBadge),
+                  onTap: () {
+                    ScaffoldMessenger.of(context)
+                      ..hideCurrentSnackBar()
+                      ..showSnackBar(
+                        SnackBar(content: Text(l10n.phaseTwoNotice)),
+                      );
+                  },
+                ),
+              ],
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.sync_rounded),
-            title: Text(l10n.reclassifyTitle),
-            subtitle: Text(l10n.reclassifySubtitle),
-            onTap: () async {
-              final report = await showReclassifyAllDialog(
-                context,
-                rulesController: _customRulesController,
-                useCase: widget.reclassifyUseCase,
-              );
-              if (!context.mounted || report == null) return;
-              ScaffoldMessenger.of(context)
-                ..hideCurrentSnackBar()
-                ..showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      context.l10n.reclassifyDoneMessage(
-                        report.movedCount,
-                        report.metadataUpdatedCount,
-                      ),
-                    ),
-                  ),
-                );
-            },
-          ),
-          ListTile(
-            leading: const Icon(Icons.backup_outlined),
-            title: Text(l10n.backupTitle),
-            subtitle: Text(l10n.backupSubtitle),
-            onTap: () {},
-          ),
 
-          const Divider(),
-          // About Section
-          ListTile(
-            leading: const Icon(Icons.info_outline_rounded),
-            title: Text(l10n.aboutTitle),
-            subtitle: Text(l10n.aboutSubtitle),
+          const SizedBox(height: 14),
+          // About Card
+          Card(
+            child: ListTile(
+              leading: _SettingIconBox(
+                icon: Icons.info_outline_rounded,
+                color: theme.colorScheme.primary,
+              ),
+              title: Text(l10n.aboutTitle),
+              subtitle: Text(l10n.aboutSubtitle),
+            ),
           ),
-          const SizedBox(height: 24),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingIconBox extends StatelessWidget {
+  const _SettingIconBox({
+    required this.icon,
+    required this.color,
+  });
+
+  final IconData icon;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final readable = AppSemanticColors.readableAccent(color, theme.brightness);
+
+    return Container(
+      width: 38,
+      height: 38,
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.20 : 0.12),
+        borderRadius: BorderRadius.circular(11),
+      ),
+      child: Icon(icon, size: 20, color: readable),
+    );
+  }
+}
+
+class _SettingStatusBadge extends StatelessWidget {
+  const _SettingStatusBadge({required this.label});
+
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+      decoration: BoxDecoration(
+        color: semantic.subtleSurface,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: semantic.cardBorder, width: 0.8),
+      ),
+      child: Text(
+        label,
+        style: theme.textTheme.labelSmall?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
@@ -806,12 +965,12 @@ class _SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
       child: Text(
         title,
         style: TextStyle(
           color: Theme.of(context).colorScheme.primary,
-          fontWeight: FontWeight.bold,
+          fontWeight: FontWeight.w700,
           fontSize: 13,
         ),
       ),

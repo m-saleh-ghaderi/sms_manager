@@ -3,10 +3,10 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
-import '../../../../core/utils/jalali_date.dart';
-
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/currency_formatter.dart';
+import '../../../../core/utils/jalali_date.dart';
 import '../../../../domain/entities/financial_insights.dart';
 
 /// Monthly grouped bar chart displaying deposit (credit) vs withdrawal (debit)
@@ -41,6 +41,8 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
+    final l10n = context.l10n;
     final months = widget.months;
 
     if (months.isEmpty) {
@@ -57,6 +59,8 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
     final selectedMonth = (activeIndex >= 0 && activeIndex < months.length)
         ? months[activeIndex]
         : null;
+    final selectedNetRial =
+        selectedMonth != null ? selectedMonth.creditRial - selectedMonth.debitRial : 0;
 
     return Card(
       child: Padding(
@@ -65,26 +69,31 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Header & Legend
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 6,
               children: [
                 Text(
-                  context.l10n.monthlyChartTitle,
+                  l10n.monthlyChartTitle,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     _LegendDot(
-                      color: AppColors.contacts,
-                      label: context.l10n.depositLabel,
+                      color: semantic.credit,
+                      icon: Icons.arrow_downward_rounded,
+                      label: l10n.depositLabel,
                     ),
                     const SizedBox(width: 12),
                     _LegendDot(
-                      color: AppColors.otp,
-                      label: context.l10n.withdrawalLabel,
+                      color: semantic.debit,
+                      icon: Icons.arrow_upward_rounded,
+                      label: l10n.withdrawalLabel,
                     ),
                   ],
                 ),
@@ -99,18 +108,38 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.45),
+                  color: semantic.subtleSurface,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: semantic.cardBorder, width: 0.8),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      context.l10n.monthDetailHeader(selectedMonth),
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Text(
+                            l10n.monthDetailHeader(selectedMonth),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                        Text(
+                          selectedNetRial < 0
+                              ? '\u200E-${l10n.formatCurrency(selectedNetRial.abs(), widget.unit)}'
+                              : '${selectedNetRial > 0 ? '\u200E+' : ''}${l10n.formatCurrency(selectedNetRial, widget.unit)}',
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelMedium?.copyWith(
+                              color: selectedNetRial >= 0
+                                  ? semantic.credit
+                                  : semantic.debit,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 6),
                     Wrap(
@@ -118,17 +147,21 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                       runSpacing: 4,
                       children: [
                         Text(
-                          '${context.l10n.depositLabel}: ${context.l10n.formatCurrency(selectedMonth.creditRial, widget.unit)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.contacts,
-                            fontWeight: FontWeight.w600,
+                          '${l10n.depositLabel}: ${l10n.formatCurrency(selectedMonth.creditRial, widget.unit)}',
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.bodySmall?.copyWith(
+                              color: semantic.credit,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                         Text(
-                          '${context.l10n.withdrawalLabel}: ${context.l10n.formatCurrency(selectedMonth.debitRial, widget.unit)}',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: AppColors.otp,
-                            fontWeight: FontWeight.w600,
+                          '${l10n.withdrawalLabel}: ${l10n.formatCurrency(selectedMonth.debitRial, widget.unit)}',
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.bodySmall?.copyWith(
+                              color: semantic.debit,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                       ],
@@ -145,7 +178,7 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Center(
                   child: Text(
-                    context.l10n.noChartTransactions,
+                    l10n.noChartTransactions,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -184,12 +217,13 @@ class _BarChartPlotArea extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelectMonth;
 
-  static const double _chartHeight = 164;
+  static const double _chartHeight = 168;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final gridColor = theme.colorScheme.outlineVariant.withValues(alpha: 0.45);
+    final semantic = context.semanticColors;
+    final gridColor = semantic.cardBorder;
     final yTicks = [maxAmountRial, maxAmountRial ~/ 2, 0];
 
     return Row(
@@ -197,7 +231,7 @@ class _BarChartPlotArea extends StatelessWidget {
       children: [
         // Y-Axis Labels
         SizedBox(
-          width: 54,
+          width: 58,
           height: _chartHeight,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -208,9 +242,11 @@ class _BarChartPlotArea extends StatelessWidget {
                     padding: const EdgeInsetsDirectional.only(end: 6),
                     child: Text(
                       context.l10n.formatCompactCurrency(tick, unit),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        fontSize: 10,
-                        color: theme.colorScheme.onSurfaceVariant,
+                      style: AppTextStyles.tabular(
+                        theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11.5,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -225,7 +261,7 @@ class _BarChartPlotArea extends StatelessWidget {
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              const minColumnWidth = 46.0;
+              const minColumnWidth = 48.0;
               final neededWidth = months.length * minColumnWidth;
               final contentWidth = math.max(constraints.maxWidth, neededWidth);
 
@@ -247,7 +283,7 @@ class _BarChartPlotArea extends StatelessWidget {
                                 3,
                                 (_) => Divider(
                                   height: 1,
-                                  thickness: 0.8,
+                                  thickness: 0.9,
                                   color: gridColor,
                                 ),
                               ),
@@ -277,7 +313,7 @@ class _BarChartPlotArea extends StatelessWidget {
                                       decoration: isSelected
                                           ? BoxDecoration(
                                               color: theme.colorScheme.primary
-                                                  .withValues(alpha: 0.08),
+                                                  .withValues(alpha: 0.10),
                                               borderRadius:
                                                   BorderRadius.circular(8),
                                             )
@@ -291,13 +327,13 @@ class _BarChartPlotArea extends StatelessWidget {
                                           _AnimatedBar(
                                             ratio: creditRatio,
                                             maxHeight: _chartHeight - 6,
-                                            color: AppColors.contacts,
+                                            color: semantic.credit,
                                           ),
                                           const SizedBox(width: 4),
                                           _AnimatedBar(
                                             ratio: debitRatio,
                                             maxHeight: _chartHeight - 6,
-                                            color: AppColors.otp,
+                                            color: semantic.debit,
                                           ),
                                         ],
                                       ),
@@ -317,21 +353,27 @@ class _BarChartPlotArea extends StatelessWidget {
                           final m = months[i];
                           final isSelected = i == selectedIndex;
                           return Expanded(
-                            child: GestureDetector(
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(6),
                               onTap: () => onSelectMonth(i),
-                              child: Text(
-                                JalaliDate(m.year, m.month).localizedMonthName(isPersian: context.l10n.isPersian),
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  fontSize: 10,
-                                  fontWeight: isSelected
-                                      ? FontWeight.bold
-                                      : FontWeight.normal,
-                                  color: isSelected
-                                      ? theme.colorScheme.primary
-                                      : theme.colorScheme.onSurfaceVariant,
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 2),
+                                child: Text(
+                                  JalaliDate(m.year, m.month).localizedMonthName(
+                                    isPersian: context.l10n.isPersian,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    fontSize: 11.5,
+                                    fontWeight: isSelected
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    color: isSelected
+                                        ? theme.colorScheme.primary
+                                        : theme.colorScheme.onSurfaceVariant,
+                                  ),
                                 ),
                               ),
                             ),
@@ -366,12 +408,15 @@ class _AnimatedBar extends StatelessWidget {
     final targetHeight = ratio <= 0 ? 3.0 : math.max(8.0, ratio * maxHeight);
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 350),
+      duration: AppSemanticColors.motionDuration(
+        context,
+        const Duration(milliseconds: 320),
+      ),
       curve: Curves.easeOutCubic,
       width: 13,
       height: targetHeight,
       decoration: BoxDecoration(
-        color: ratio <= 0 ? color.withValues(alpha: 0.2) : color,
+        color: ratio <= 0 ? color.withValues(alpha: 0.22) : color,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(5)),
       ),
     );
@@ -379,9 +424,14 @@ class _AnimatedBar extends StatelessWidget {
 }
 
 class _LegendDot extends StatelessWidget {
-  const _LegendDot({required this.color, required this.label});
+  const _LegendDot({
+    required this.color,
+    required this.icon,
+    required this.label,
+  });
 
   final Color color;
+  final IconData icon;
   final String label;
 
   @override
@@ -390,17 +440,20 @@ class _LegendDot extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Container(
-          width: 9,
-          height: 9,
+          width: 16,
+          height: 16,
           decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(3),
+            color: color.withValues(alpha: 0.16),
+            borderRadius: BorderRadius.circular(5),
           ),
+          child: Icon(icon, size: 11, color: color),
         ),
         const SizedBox(width: 5),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall,
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
         ),
       ],
     );

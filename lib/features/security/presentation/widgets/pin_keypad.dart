@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 
-/// Compact 4-digit PIN entry widget with animated dot indicators and an
-/// LTR-ordered numeric keypad displaying localized digits (`۰-۹` / `0-9`).
+/// Compact 4-digit PIN entry widget with animated dot indicators, haptic
+/// feedback, and an LTR-ordered numeric keypad with localized digits (`۰-۹` / `0-9`).
 class PinKeypad extends StatelessWidget {
   const PinKeypad({
     super.key,
@@ -24,6 +27,10 @@ class PinKeypad extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = context.l10n;
+    final dotAnimDuration = AppSemanticColors.motionDuration(
+      context,
+      const Duration(milliseconds: 140),
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -36,7 +43,7 @@ class PinKeypad extends StatelessWidget {
             children: List.generate(maxDigits, (index) {
               final filled = index < pinLength;
               return AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
+                duration: dotAnimDuration,
                 margin: const EdgeInsets.symmetric(horizontal: 8),
                 width: filled ? 16 : 14,
                 height: filled ? 16 : 14,
@@ -61,8 +68,8 @@ class PinKeypad extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        SizedBox(
-          height: 20,
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 22),
           child: errorText != null
               ? Text(
                   errorText!,
@@ -91,20 +98,29 @@ class PinKeypad extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const SizedBox(width: 72, height: 50),
+                  const SizedBox(width: 76, height: 52),
                   const SizedBox(width: 14),
                   _DigitButton(
                     key: const ValueKey('pin_key_0'),
                     label: l10n.digits('0'),
-                    onTap: () => onDigitPressed('0'),
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      onDigitPressed('0');
+                    },
                   ),
                   const SizedBox(width: 14),
                   SizedBox(
-                    width: 72,
-                    height: 50,
+                    width: 76,
+                    height: 52,
                     child: IconButton(
                       key: const ValueKey('pin_backspace'),
-                      onPressed: pinLength > 0 ? onBackspacePressed : null,
+                      tooltip: l10n.pinBackspaceLabel,
+                      onPressed: pinLength > 0
+                          ? () {
+                              HapticFeedback.lightImpact();
+                              onBackspacePressed();
+                            }
+                          : null,
                       icon: const Icon(Icons.backspace_outlined, size: 22),
                     ),
                   ),
@@ -130,7 +146,10 @@ class PinKeypad extends StatelessWidget {
           _DigitButton(
             key: ValueKey('pin_key_${digits[i]}'),
             label: l10n.digits(digits[i]),
-            onTap: () => onDigitPressed(digits[i]),
+            onTap: () {
+              HapticFeedback.lightImpact();
+              onDigitPressed(digits[i]);
+            },
           ),
         ],
       ],
@@ -151,20 +170,27 @@ class _DigitButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     return SizedBox(
-      width: 72,
-      height: 50,
+      width: 76,
+      height: 52,
       child: Material(
-        color: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(25),
+        color: theme.colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(26),
+          side: BorderSide(color: semantic.cardBorder),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(25),
+          borderRadius: BorderRadius.circular(26),
           onTap: onTap,
           child: Center(
             child: Text(
               label,
-              style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.w600,
+              style: AppTextStyles.tabular(
+                theme.textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ),

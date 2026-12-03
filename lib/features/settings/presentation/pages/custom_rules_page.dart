@@ -4,6 +4,7 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/custom_rules_controller.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../domain/entities/category_info.dart';
 import '../../../../domain/entities/custom_rule.dart';
 import '../../../../domain/usecases/reclassify_messages_usecase.dart';
@@ -179,23 +180,39 @@ class _CustomRulesPageState extends State<CustomRulesPage> {
                 margin: const EdgeInsets.fromLTRB(16, 12, 16, 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primaryContainer.withValues(alpha: 0.45),
-                  borderRadius: BorderRadius.circular(12),
+                  color: theme.colorScheme.primaryContainer.withValues(
+                    alpha: 0.45,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
                 ),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.low_priority_rounded,
-                      size: 20,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        l10n.rulesPriorityHint,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onPrimaryContainer,
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.low_priority_rounded,
+                          size: 20,
+                          color: theme.colorScheme.primary,
                         ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.rulesPriorityHint,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: FilledButton.tonalIcon(
+                        onPressed: _openReclassifyDialog,
+                        icon: const Icon(Icons.sync_rounded, size: 17),
+                        label: Text(l10n.reclassifyNowAction),
                       ),
                     ),
                   ],
@@ -251,7 +268,14 @@ class _CustomRulesPageState extends State<CustomRulesPage> {
                                   radius: 20,
                                   backgroundColor:
                                       cat.color.withValues(alpha: 0.15),
-                                  child: Icon(cat.icon, color: cat.color, size: 20),
+                                  child: Icon(
+                                    cat.icon,
+                                    color: AppSemanticColors.readableAccent(
+                                      cat.color,
+                                      theme.brightness,
+                                    ),
+                                    size: 20,
+                                  ),
                                 ),
                                 const SizedBox(width: 12),
                                 Expanded(
@@ -332,11 +356,32 @@ class _CustomRulesPageState extends State<CustomRulesPage> {
                                   onSelected: (action) {
                                     if (action == 'edit') {
                                       _editRule(rule);
+                                    } else if (action == 'up' && index > 0) {
+                                      _controller.reorderRules(
+                                        index,
+                                        index - 1,
+                                      );
+                                    } else if (action == 'down' &&
+                                        index < rules.length - 1) {
+                                      _controller.reorderRules(
+                                        index,
+                                        index + 1,
+                                      );
                                     } else if (action == 'delete') {
                                       _controller.deleteRule(rule.id);
                                     }
                                   },
                                   itemBuilder: (context) => [
+                                    if (index > 0)
+                                      PopupMenuItem(
+                                        value: 'up',
+                                        child: Text(l10n.moveUpAction),
+                                      ),
+                                    if (index < rules.length - 1)
+                                      PopupMenuItem(
+                                        value: 'down',
+                                        child: Text(l10n.moveDownAction),
+                                      ),
                                     PopupMenuItem(
                                       value: 'edit',
                                       child: Text(l10n.editRuleAction),

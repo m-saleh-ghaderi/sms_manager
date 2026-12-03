@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../domain/entities/contact_conversation.dart';
 
@@ -63,43 +65,51 @@ class ContactConversationTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final last = conversation.lastMessage;
     final hasUnread = conversation.unreadCount > 0;
     final avatarColor = _avatarColor();
+    final readableAvatar = AppSemanticColors.readableAccent(
+      avatarColor,
+      theme.brightness,
+    );
 
     final previewPrefix = last.isOutgoing ? l10n.youPrefix : '';
     final previewText = '$previewPrefix${last.body.replaceAll('\n', ' ').trim()}';
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      elevation: hasUnread ? 1.5 : 0.4,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
+      elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         side: BorderSide(
           color: conversation.isPinned
-              ? theme.colorScheme.secondary.withValues(alpha: 0.5)
+              ? theme.colorScheme.secondary.withValues(alpha: 0.55)
               : hasUnread
-                  ? theme.colorScheme.primary.withValues(alpha: 0.35)
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-          width: conversation.isPinned || hasUnread ? 1.1 : 0.6,
+                  ? theme.colorScheme.primary.withValues(alpha: 0.45)
+                  : semantic.cardBorder,
+          width: conversation.isPinned || hasUnread ? 1.2 : 1.0,
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          padding: const EdgeInsetsDirectional.fromSTEB(14, 10, 6, 10),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: avatarColor.withValues(alpha: 0.16),
-                child: Text(
-                  _avatarInitial(l10n),
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: avatarColor,
-                    fontWeight: FontWeight.bold,
+              Hero(
+                tag: 'contact_avatar_${conversation.normalizedAddress}',
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: avatarColor.withValues(alpha: 0.15),
+                  child: Text(
+                    _avatarInitial(l10n),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      color: readableAvatar,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
               ),
@@ -123,7 +133,7 @@ class ContactConversationTile extends StatelessWidget {
                             conversation.displayName,
                             style: theme.textTheme.titleSmall?.copyWith(
                               fontWeight:
-                                  hasUnread ? FontWeight.bold : FontWeight.w600,
+                                  hasUnread ? FontWeight.w700 : FontWeight.w600,
                             ),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -132,12 +142,14 @@ class ContactConversationTile extends StatelessWidget {
                         const SizedBox(width: 8),
                         Text(
                           _formatLastDate(l10n, last.date),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: hasUnread
-                                ? theme.colorScheme.primary
-                                : theme.colorScheme.onSurfaceVariant,
-                            fontWeight:
-                                hasUnread ? FontWeight.bold : FontWeight.normal,
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelSmall?.copyWith(
+                              color: hasUnread
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.onSurfaceVariant,
+                              fontWeight:
+                                  hasUnread ? FontWeight.bold : FontWeight.w500,
+                            ),
                           ),
                         ),
                       ],
@@ -163,7 +175,7 @@ class ContactConversationTile extends StatelessWidget {
                           const SizedBox(width: 6),
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
+                              horizontal: 8,
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
@@ -172,38 +184,37 @@ class ContactConversationTile extends StatelessWidget {
                             ),
                             child: Text(
                               l10n.digits(conversation.unreadCount),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.onPrimary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 10.5,
+                              style: AppTextStyles.tabular(
+                                theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onPrimary,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
                         ],
-                        IconButton(
-                          visualDensity: VisualDensity.compact,
-                          padding: EdgeInsets.zero,
-                          constraints: const BoxConstraints(
-                            minWidth: 30,
-                            minHeight: 30,
-                          ),
-                          tooltip: conversation.isPinned
-                              ? l10n.unpinMessageTooltip
-                              : l10n.pinConversationTooltip,
-                          onPressed: onTogglePin,
-                          icon: Icon(
-                            conversation.isPinned
-                                ? Icons.push_pin_rounded
-                                : Icons.push_pin_outlined,
-                            size: 17,
-                            color: conversation.isPinned
-                                ? theme.colorScheme.secondary
-                                : theme.colorScheme.outline,
-                          ),
-                        ),
                       ],
                     ),
                   ],
+                ),
+              ),
+              IconButton(
+                constraints: const BoxConstraints(
+                  minWidth: 48,
+                  minHeight: 48,
+                ),
+                tooltip: conversation.isPinned
+                    ? l10n.unpinMessageTooltip
+                    : l10n.pinConversationTooltip,
+                onPressed: onTogglePin,
+                icon: Icon(
+                  conversation.isPinned
+                      ? Icons.push_pin_rounded
+                      : Icons.push_pin_outlined,
+                  size: 19,
+                  color: conversation.isPinned
+                      ? theme.colorScheme.secondary
+                      : theme.colorScheme.outline,
                 ),
               ),
             ],

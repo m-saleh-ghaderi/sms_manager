@@ -110,6 +110,8 @@ class _RawInboxPageState extends State<RawInboxPage> {
               initialSimFilter: widget.initialSimFilter,
               emptySubtitle: l10n.rawInboxEmptySubtitle,
               onRetry: _syncInbox,
+              onRefresh: _syncInbox,
+              showCategoryBadges: true,
               streamFactory: (sim, query) => _repository.watchLatest(
                 simSlot: sim,
                 searchQuery: query,

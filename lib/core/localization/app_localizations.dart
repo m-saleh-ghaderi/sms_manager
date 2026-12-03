@@ -973,6 +973,44 @@ class AppLocalizations {
         'مدیریت آفلاین پیامک با Clean Architecture و SOLID',
         'Offline SMS Manager built with Clean Architecture & SOLID',
       );
+
+  // ── UI/UX Redesign Additions ──
+
+  String get comingSoonBadge => _pick('به‌زودی', 'Soon');
+  String get builtInBadge => _pick('پیش‌فرض', 'Built-in');
+  String get unreadSummaryLabel => _pick('خوانده‌نشده', 'Unread');
+  String get totalMessagesShortLabel => _pick('کل پیام‌ها', 'Total');
+  String get homeLatestOtpShortcut => _pick('کدهای تأیید', 'OTP Codes');
+  String get editOrderTooltip =>
+      _pick('ویرایش ترتیب پوشه‌ها', 'Edit folder order');
+  String get doneEditingTooltip => _pick('پایان چیدمان', 'Done');
+  String get reorderHintBanner => _pick(
+        'برای جابه‌جایی، کارت را بکشید یا از دکمه‌های بالا/پایین استفاده کنید.',
+        'Drag cards or use move buttons to reorder folders.',
+      );
+  String get moveUpAction => _pick('انتقال به بالا', 'Move Up');
+  String get moveDownAction => _pick('انتقال به پایین', 'Move Down');
+  String get copyOtpAction => _pick('کپی کد', 'Copy Code');
+  String otpCopiedNotice(String code) => _pick(
+        'کد $code در حافظه کپی شد',
+        'Code $code copied to clipboard',
+      );
+  String get copyTextAction => _pick('کپی متن', 'Copy Text');
+  String get chatCallTooltip => _pick('تماس با مخاطب', 'Call contact');
+  String get readOnlyChatBanner => _pick(
+        'نمایش فقط‌خواندنی • برای ارسال، از تماس یا اپ پیامک گوشی استفاده کنید',
+        'Read-only archive • Use Dial or default SMS app to reply',
+      );
+  String get pinBackspaceLabel => _pick('پاک کردن رقم', 'Backspace');
+  String get financialVaultBadge =>
+      _pick('گاوصندوق امن مالی', 'Protected Financial Vault');
+  String get appLockVaultBadge =>
+      _pick('محافظت حریم خصوصی', 'Privacy Protection');
+  String get netCashflowLabel => _pick('خالص دوره', 'Period Net');
+  String get selectedMonthSummaryLabel =>
+      _pick('جزئیات ماه انتخاب‌شده', 'Selected Month');
+  String get openSearchSemantic =>
+      _pick('باز کردن جستجوی همه پیام‌ها', 'Search all SMS messages');
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

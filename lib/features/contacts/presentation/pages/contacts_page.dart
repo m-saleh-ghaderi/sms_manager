@@ -6,6 +6,8 @@ import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/router/app_router.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/debug_contacts_sms_seeder.dart';
 import '../../../../data/sources/contacts_source.dart';
 import '../../../../data/sync/message_sync_service.dart';
@@ -144,9 +146,14 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final contactsMeta = AppConstants.mockCategories.firstWhere(
       (c) => c.id == 'contacts',
+    );
+    final contactsAccent = AppSemanticColors.readableAccent(
+      contactsMeta.color,
+      theme.brightness,
     );
 
     return Scaffold(
@@ -154,13 +161,17 @@ class _ContactsPageState extends State<ContactsPage> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: contactsMeta.color.withValues(alpha: 0.2),
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: contactsMeta.color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(9),
+              ),
               child: Icon(
                 contactsMeta.icon,
-                size: 16,
-                color: contactsMeta.color,
+                size: 17,
+                color: contactsAccent,
               ),
             ),
             const SizedBox(width: 8),
@@ -215,78 +226,88 @@ class _ContactsPageState extends State<ContactsPage> {
             children: [
               // Search bar
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
                     hintText: l10n.contactsSearchHint,
-                    prefixIcon: const Icon(Icons.search, size: 20),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
-                            icon: const Icon(Icons.clear, size: 18),
+                            icon: const Icon(Icons.clear_rounded, size: 18),
                             onPressed: () {
                               _searchController.clear();
                               setState(() => _searchQuery = '');
                             },
                           )
                         : null,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(
-                        color: theme.colorScheme.outlineVariant,
-                      ),
-                    ),
-                    filled: true,
-                    fillColor: theme.colorScheme.surfaceContainerHighest
-                        .withValues(alpha: 0.3),
                   ),
                   onChanged: (val) => setState(() => _searchQuery = val.trim()),
                 ),
               ),
 
               // SIM Filter Chips + count
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                child: Row(
-                  children: [
-                    FilterChip(
-                      label: Text(l10n.allMessagesChip),
-                      selected: _simFilter == null,
-                      onSelected: (_) => setState(() => _simFilter = null),
-                    ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                      label: Text(l10n.simCard(1)),
-                      selected: _simFilter == 1,
-                      onSelected: (_) => setState(() => _simFilter = 1),
-                    ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                      label: Text(l10n.simCard(2)),
-                      selected: _simFilter == 2,
-                      onSelected: (_) => setState(() => _simFilter = 2),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      l10n.conversationCountLabel(conversations.length),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.bold,
+              ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 46),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      FilterChip(
+                        label: Text(l10n.allMessagesChip),
+                        selected: _simFilter == null,
+                        onSelected: (_) => setState(() => _simFilter = null),
                       ),
-                    ),
-                  ],
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        avatar: const Icon(Icons.sim_card_outlined, size: 16),
+                        label: Text(l10n.simCard(1)),
+                        selected: _simFilter == 1,
+                        onSelected: (_) => setState(() => _simFilter = 1),
+                      ),
+                      const SizedBox(width: 8),
+                      FilterChip(
+                        avatar: const Icon(Icons.sim_card_outlined, size: 16),
+                        label: Text(l10n.simCard(2)),
+                        selected: _simFilter == 2,
+                        onSelected: (_) => setState(() => _simFilter = 2),
+                      ),
+                      const SizedBox(width: 12),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color: semantic.subtleSurface,
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Text(
+                          l10n.conversationCountLabel(conversations.length),
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
               const Divider(height: 1),
 
               Expanded(
-                child: _buildListState(theme, l10n, snapshot, conversations),
+                child: RefreshIndicator(
+                  onRefresh: _syncConversations,
+                  child: _buildListState(theme, l10n, snapshot, conversations),
+                ),
               ),
             ],
           );
@@ -358,7 +379,9 @@ class _ContactsPageState extends State<ContactsPage> {
     }
 
     return ListView.builder(
-      physics: const BouncingScrollPhysics(),
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: conversations.length,
       itemBuilder: (context, index) {

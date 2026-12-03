@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../domain/entities/category_info.dart';
 import '../../../../domain/entities/custom_rule.dart';
 
@@ -190,7 +191,10 @@ class _RuleEditorSheetState extends State<_RuleEditorSheet> {
                               size: 16,
                               color: selected
                                   ? theme.colorScheme.onPrimaryContainer
-                                  : cat.color,
+                                  : AppSemanticColors.readableAccent(
+                                      cat.color,
+                                      theme.brightness,
+                                    ),
                             ),
                             label: Text(
                               l10n.categoryName(cat.id, fallbackFa: cat.name),

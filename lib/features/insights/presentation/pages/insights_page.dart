@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/debug_bank_sms_seeder.dart';
 import '../../../../core/utils/jalali_date.dart';
@@ -196,186 +197,255 @@ class _InsightsPageState extends State<InsightsPage> {
                         .toList(),
                   };
 
-                  return ListView(
-                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
-                    children: [
-                      // Dynamic User Bank Filter Strip
-                      BankFilterStrip(
-                        banks: availableBanks,
-                        selectedBank: effectiveBank,
-                        onSelectBank: (bank) =>
-                            setState(() => _selectedBank = bank),
+                  return RefreshIndicator(
+                    onRefresh: _syncService.syncInbox,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(
+                        parent: BouncingScrollPhysics(),
                       ),
-                      const SizedBox(height: 8),
-
-                      // Shamsi Time Filter Chips
-                      SizedBox(
-                        height: 40,
-                        child: ListView.separated(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: InsightsTimeFilter.values.length,
-                          separatorBuilder: (_, _) => const SizedBox(width: 8),
-                          itemBuilder: (context, index) {
-                            final filter = InsightsTimeFilter.values[index];
-                            final selected = _timeFilter == filter;
-                            return ChoiceChip(
-                              label: Text(context.l10n.timeFilterLabel(filter)),
-                              selected: selected,
-                              avatar: filter == InsightsTimeFilter.custom
-                                  ? const Icon(Icons.date_range_rounded, size: 16)
-                                  : null,
-                              onSelected: (_) => _onTimeFilterSelected(filter),
-                            );
-                          },
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      // Active Shamsi Range Label + SIM Indicator
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            context.l10n.dateRangeSummary(
-                              dateRange.startJalali,
-                              dateRange.endJalali,
-                            ),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                          if (_selectedSim != null)
-                            Text(
-                              context.l10n.simFilterBanner(_selectedSim!),
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                        ],
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Account / Portfolio Balance Card + Currency Unit Switcher
-                      BankBalanceCard(
-                        portfolio: portfolio,
-                        selectedBank: effectiveBank,
-                        unit: _currencyUnit,
-                        onSelectBank: (bank) =>
-                            setState(() => _selectedBank = bank),
-                        onUnitChanged: (unit) =>
-                            setState(() => _currencyUnit = unit),
-                      ),
-                      const SizedBox(height: 12),
-
-                      // Cash Flow Overview Card (Deposits / Withdrawals / Net)
-                      _SummaryOverviewCard(
-                        summary: summary,
-                        unit: _currencyUnit,
-                        selectedBank: effectiveBank,
-                      ),
-                      const SizedBox(height: 14),
-
-                      // Monthly Deposit vs Withdrawal Bar Chart
-                      MonthlyCashflowBarChart(
-                        months: summary.monthlyBreakdown,
-                        unit: _currencyUnit,
-                      ),
-                      const SizedBox(height: 20),
-
-                      // Transactions Section Header + Direction Filter
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Expanded(
-                            child: Text(
-                              context.l10n.bankTransactionsHeader(
-                                filteredTransactions.length,
-                              ),
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: InsightsTxFilter.values.map((filter) {
-                              final selected = _txFilter == filter;
-                              return Padding(
-                                padding: const EdgeInsetsDirectional.only(
-                                  start: 6,
-                                ),
-                                child: FilterChip(
-                                  visualDensity: VisualDensity.compact,
-                                  label: Text(
-                                    context.l10n.txFilterLabel(filter),
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  selected: selected,
-                                  showCheckmark: false,
-                                  onSelected: (_) =>
-                                      setState(() => _txFilter = filter),
-                                ),
-                              );
-                            }).toList(),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-
-                      if (filteredTransactions.isEmpty)
-                        Card(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 32,
-                              horizontal: 20,
-                            ),
+                      slivers: [
+                        SliverPadding(
+                          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                          sliver: SliverToBoxAdapter(
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Icon(
-                                  Icons.account_balance_wallet_outlined,
-                                  size: 40,
-                                  color: theme.colorScheme.outline,
+                                // Dynamic User Bank Filter Strip
+                                BankFilterStrip(
+                                  banks: availableBanks,
+                                  selectedBank: effectiveBank,
+                                  onSelectBank: (bank) =>
+                                      setState(() => _selectedBank = bank),
+                                ),
+                                const SizedBox(height: 8),
+
+                                // Shamsi Time Filter Chips (adaptive height)
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 44,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: List.generate(
+                                        InsightsTimeFilter.values.length,
+                                        (index) {
+                                          final filter =
+                                              InsightsTimeFilter.values[index];
+                                          final selected = _timeFilter == filter;
+                                          return Padding(
+                                            padding: EdgeInsetsDirectional.only(
+                                              end: index ==
+                                                      InsightsTimeFilter
+                                                              .values.length -
+                                                          1
+                                                  ? 0
+                                                  : 8,
+                                            ),
+                                            child: ChoiceChip(
+                                              label: Text(
+                                                context.l10n.timeFilterLabel(
+                                                  filter,
+                                                ),
+                                              ),
+                                              selected: selected,
+                                              avatar: filter ==
+                                                      InsightsTimeFilter.custom
+                                                  ? const Icon(
+                                                      Icons.date_range_rounded,
+                                                      size: 16,
+                                                    )
+                                                  : null,
+                                              onSelected: (_) =>
+                                                  _onTimeFilterSelected(filter),
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+
+                                // Active Shamsi Range Label + SIM Indicator
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      context.l10n.dateRangeSummary(
+                                        dateRange.startJalali,
+                                        dateRange.endJalali,
+                                      ),
+                                      style: AppTextStyles.tabular(
+                                        theme.textTheme.bodySmall?.copyWith(
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ),
+                                    if (_selectedSim != null)
+                                      Text(
+                                        context.l10n.simFilterBanner(
+                                          _selectedSim!,
+                                        ),
+                                        style: AppTextStyles.tabular(
+                                          theme.textTheme.labelSmall?.copyWith(
+                                            color: theme.colorScheme.primary,
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Hero Account / Portfolio Balance Card
+                                BankBalanceCard(
+                                  portfolio: portfolio,
+                                  selectedBank: effectiveBank,
+                                  unit: _currencyUnit,
+                                  onSelectBank: (bank) =>
+                                      setState(() => _selectedBank = bank),
+                                  onUnitChanged: (unit) =>
+                                      setState(() => _currencyUnit = unit),
+                                ),
+                                const SizedBox(height: 12),
+
+                                // Neutral Cash Flow Overview Card
+                                _SummaryOverviewCard(
+                                  summary: summary,
+                                  unit: _currencyUnit,
+                                  selectedBank: effectiveBank,
+                                ),
+                                const SizedBox(height: 14),
+
+                                // Monthly Deposit vs Withdrawal Bar Chart
+                                MonthlyCashflowBarChart(
+                                  months: summary.monthlyBreakdown,
+                                  unit: _currencyUnit,
+                                ),
+                                const SizedBox(height: 20),
+
+                                // Transactions Section Header + Filter Strip (stacked to avoid truncation)
+                                Text(
+                                  context.l10n.bankTransactionsHeader(
+                                    filteredTransactions.length,
+                                  ),
+                                  style: AppTextStyles.tabular(
+                                    theme.textTheme.titleMedium?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    minHeight: 42,
+                                  ),
+                                  child: SingleChildScrollView(
+                                    scrollDirection: Axis.horizontal,
+                                    child: Row(
+                                      children: InsightsTxFilter.values
+                                          .map((filter) {
+                                        final selected = _txFilter == filter;
+                                        return Padding(
+                                          padding:
+                                              const EdgeInsetsDirectional.only(
+                                            end: 8,
+                                          ),
+                                          child: FilterChip(
+                                            label: Text(
+                                              context.l10n.txFilterLabel(filter),
+                                            ),
+                                            selected: selected,
+                                            showCheckmark: false,
+                                            onSelected: (_) => setState(
+                                              () => _txFilter = filter,
+                                            ),
+                                          ),
+                                        );
+                                      }).toList(),
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(height: 10),
-                                Text(
-                                  effectiveBank != null
-                                      ? context.l10n.noBankTxInRangeForBank(
-                                          context.l10n.bankName(effectiveBank),
-                                        )
-                                      : context.l10n.noBankTxInRange,
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                  textAlign: TextAlign.center,
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  context.l10n.changeBankOrRangeHint,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: theme.colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
                               ],
                             ),
                           ),
-                        )
-                      else
-                        ...filteredTransactions.map(
-                          (msg) => BankTransactionTile(
-                            message: msg,
-                            unit: _currencyUnit,
-                            onTap: () => showMessageDetailSheet(
-                              context: context,
-                              message: msg,
-                              repository: _repository,
+                        ),
+                        if (filteredTransactions.isEmpty)
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            sliver: SliverToBoxAdapter(
+                              child: Card(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 32,
+                                    horizontal: 20,
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Icon(
+                                        Icons.account_balance_wallet_outlined,
+                                        size: 40,
+                                        color: theme.colorScheme.outline,
+                                      ),
+                                      const SizedBox(height: 10),
+                                      Text(
+                                        effectiveBank != null
+                                            ? context.l10n
+                                                .noBankTxInRangeForBank(
+                                                context.l10n.bankName(
+                                                  effectiveBank,
+                                                ),
+                                              )
+                                            : context.l10n.noBankTxInRange,
+                                        style: theme.textTheme.titleSmall
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        context.l10n.changeBankOrRangeHint,
+                                        textAlign: TextAlign.center,
+                                        style:
+                                            theme.textTheme.bodySmall?.copyWith(
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            sliver: SliverList.builder(
+                              itemCount: filteredTransactions.length,
+                              itemBuilder: (context, index) {
+                                final msg = filteredTransactions[index];
+                                return BankTransactionTile(
+                                  key: ValueKey(msg.smsId),
+                                  message: msg,
+                                  unit: _currencyUnit,
+                                  onTap: () => showMessageDetailSheet(
+                                    context: context,
+                                    message: msg,
+                                    repository: _repository,
+                                  ),
+                                );
+                              },
                             ),
                           ),
-                        ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               );
@@ -401,15 +471,15 @@ class _SummaryOverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
-    final netColor = summary.netRial >= 0 ? AppColors.contacts : AppColors.otp;
+    final netColor = summary.netRial >= 0 ? semantic.credit : semantic.debit;
     final netPrefix = summary.netRial > 0 ? '\u200E+' : '';
     final formattedNet = summary.netRial < 0
         ? '\u200E-${l10n.formatCurrency(summary.netRial.abs(), unit)}'
         : '$netPrefix${l10n.formatCurrency(summary.netRial, unit)}';
 
     return Card(
-      color: theme.colorScheme.primaryContainer,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -419,19 +489,18 @@ class _SummaryOverviewCard extends StatelessWidget {
               selectedBank != null
                   ? l10n.summaryCardTitleForBank(l10n.bankName(selectedBank!))
                   : l10n.summaryCardTitle,
-              style: theme.textTheme.titleMedium?.copyWith(
-                color: theme.colorScheme.onPrimaryContainer,
-                fontWeight: FontWeight.bold,
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
             ),
-            const SizedBox(height: 14),
+            const SizedBox(height: 12),
             Row(
               children: [
                 Expanded(
                   child: _StatTile(
                     title: l10n.totalDeposits,
                     amount: l10n.formatCurrency(summary.totalCreditRial, unit),
-                    color: AppColors.contacts,
+                    color: semantic.credit,
                     icon: Icons.arrow_downward_rounded,
                   ),
                 ),
@@ -440,7 +509,7 @@ class _SummaryOverviewCard extends StatelessWidget {
                   child: _StatTile(
                     title: l10n.totalWithdrawals,
                     amount: l10n.formatCurrency(summary.totalDebitRial, unit),
-                    color: AppColors.otp,
+                    color: semantic.debit,
                     icon: Icons.arrow_upward_rounded,
                   ),
                 ),
@@ -451,8 +520,9 @@ class _SummaryOverviewCard extends StatelessWidget {
               width: double.infinity,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: theme.colorScheme.surface.withValues(alpha: 0.78),
+                color: semantic.subtleSurface,
                 borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: semantic.cardBorder, width: 0.8),
               ),
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -460,18 +530,22 @@ class _SummaryOverviewCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       l10n.netBalanceWithCount(summary.transactionCount),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface,
-                        fontWeight: FontWeight.w500,
+                      style: AppTextStyles.tabular(
+                        theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
                   const SizedBox(width: 8),
                   Text(
                     formattedNet,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: netColor,
+                    style: AppTextStyles.tabular(
+                      theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: netColor,
+                      ),
                     ),
                   ),
                 ],
@@ -500,12 +574,14 @@ class _StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
 
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.78),
+        color: semantic.subtleSurface,
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: semantic.cardBorder, width: 0.8),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,11 +590,15 @@ class _StatTile extends StatelessWidget {
             children: [
               Icon(icon, size: 16, color: color),
               const SizedBox(width: 4),
-              Text(
-                title,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
-                  color: theme.colorScheme.onSurface,
+              Expanded(
+                child: Text(
+                  title,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
@@ -526,10 +606,11 @@ class _StatTile extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             amount,
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.bold,
-              color: color,
+            style: AppTextStyles.tabular(
+              theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

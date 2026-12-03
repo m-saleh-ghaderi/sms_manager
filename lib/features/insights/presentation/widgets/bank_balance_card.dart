@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
-import '../../../../core/theme/bank_colors.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/theme/bank_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/entities/financial_insights.dart';
 
 /// Displays either the combined portfolio balance with small color-coded
@@ -29,8 +30,10 @@ class BankBalanceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final semantic = context.semanticColors;
+    final l10n = context.l10n;
     final isSingleBank = selectedBank != null;
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
 
     BankBalanceSummary? singleBankSummary;
     if (isSingleBank) {
@@ -52,14 +55,24 @@ class BankBalanceCard extends StatelessWidget {
         ? singleBankSummary?.latestUpdate
         : portfolio.latestUpdate;
 
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.secondaryContainer.withValues(alpha: 0.55),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: theme.colorScheme.secondary.withValues(alpha: 0.25),
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: AlignmentDirectional.topStart,
+          end: AlignmentDirectional.bottomEnd,
+          colors: [semantic.heroStart, semantic.heroEnd],
         ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.14),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: semantic.heroStart.withValues(alpha: 0.18),
+            blurRadius: 18,
+            offset: const Offset(0, 8),
+          ),
+        ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -79,19 +92,35 @@ class BankBalanceCard extends StatelessWidget {
                       Icon(
                         Icons.account_balance_wallet_rounded,
                         size: 20,
-                        color: theme.colorScheme.secondary,
+                        color: semantic.onHeroMuted,
                       ),
                       Text(
                         isSingleBank
-                            ? context.l10n.singleBankBalanceTitle
-                            : context.l10n.portfolioBalanceTitle,
+                            ? l10n.singleBankBalanceTitle
+                            : l10n.portfolioBalanceTitle,
                         style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                          color: theme.colorScheme.onSecondaryContainer,
+                          fontWeight: FontWeight.w700,
+                          color: semantic.onHero,
                         ),
                       ),
                       if (isSingleBank)
-                        BankNameBadge(bankName: selectedBank!),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 2,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.16),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text(
+                            l10n.bankName(selectedBank!),
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: semantic.onHero,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
                     ],
                   ),
                 ),
@@ -99,28 +128,29 @@ class BankBalanceCard extends StatelessWidget {
                 CurrencyUnitToggle(
                   unit: unit,
                   onUnitChanged: onUnitChanged,
+                  onHeroSurface: true,
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
 
             if (!hasData)
               Text(
                 isSingleBank
-                    ? context.l10n.noBalanceSmsForBank(
-                        context.l10n.bankName(selectedBank!),
-                      )
-                    : context.l10n.noBalanceSmsAll,
+                    ? l10n.noBalanceSmsForBank(l10n.bankName(selectedBank!))
+                    : l10n.noBalanceSmsAll,
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+                  color: semantic.onHeroMuted,
                 ),
               )
             else ...[
               Text(
-                context.l10n.formatCurrency(displayBalanceRial, unit),
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                  color: theme.colorScheme.onSecondaryContainer,
+                l10n.formatCurrency(displayBalanceRial, unit),
+                style: AppTextStyles.tabular(
+                  theme.textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    color: semantic.onHero,
+                  ),
                 ),
               ),
               const SizedBox(height: 6),
@@ -131,29 +161,36 @@ class BankBalanceCard extends StatelessWidget {
                 children: [
                   if (!isSingleBank)
                     Text(
-                      context.l10n.banksWithBalanceCount(portfolio.banks.length),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSecondaryContainer
-                            .withValues(alpha: 0.85),
-                        fontWeight: FontWeight.w600,
+                      l10n.banksWithBalanceCount(portfolio.banks.length),
+                      style: AppTextStyles.tabular(
+                        theme.textTheme.labelSmall?.copyWith(
+                          color: semantic.onHeroMuted,
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   if (latestUpdate != null)
                     Text(
-                      context.l10n.lastUpdateLabel(latestUpdate),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+                      l10n.lastUpdateLabel(latestUpdate),
+                      style: AppTextStyles.tabular(
+                        theme.textTheme.labelSmall?.copyWith(
+                          color: semantic.onHeroMuted,
+                        ),
                       ),
                     ),
                 ],
               ),
 
-              // Portfolio mode ("همه بانک‌ها"): small soft colored cards per bank (Image-1 pill style)
+              // Portfolio mode ("همه بانک‌ها"): frosted per-bank breakdown cards
               if (!isSingleBank && portfolio.banks.isNotEmpty) ...[
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
                 LayoutBuilder(
                   builder: (context, constraints) {
-                    final columns = portfolio.banks.length == 1 ? 1 : 2;
+                    final columns = (portfolio.banks.length == 1 ||
+                            constraints.maxWidth < 280 ||
+                            textScale > 1.35)
+                        ? 1
+                        : 2;
                     const spacing = 8.0;
                     final tileWidth =
                         (constraints.maxWidth - spacing * (columns - 1)) /
@@ -164,18 +201,15 @@ class BankBalanceCard extends StatelessWidget {
                       runSpacing: spacing,
                       children: portfolio.banks.map((bank) {
                         final bankColor = BankColors.colorFor(bank.bankName);
-                        final accentText = BankColors.readableAccent(
-                          bankColor,
-                          theme.brightness,
-                        );
+                        final dotColor =
+                            Color.lerp(bankColor, Colors.white, 0.35) ??
+                                bankColor;
 
                         return SizedBox(
                           width: tileWidth,
                           child: Material(
-                            color: bankColor.withValues(
-                              alpha: isDark ? 0.18 : 0.11,
-                            ),
-                            borderRadius: BorderRadius.circular(10),
+                            color: Colors.white.withValues(alpha: 0.11),
+                            borderRadius: BorderRadius.circular(12),
                             clipBehavior: Clip.antiAlias,
                             child: InkWell(
                               onTap: onSelectBank == null
@@ -184,14 +218,12 @@ class BankBalanceCard extends StatelessWidget {
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
-                                  vertical: 8,
+                                  vertical: 9,
                                 ),
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(10),
+                                  borderRadius: BorderRadius.circular(12),
                                   border: Border.all(
-                                    color: bankColor.withValues(
-                                      alpha: isDark ? 0.40 : 0.28,
-                                    ),
+                                    color: Colors.white.withValues(alpha: 0.18),
                                   ),
                                 ),
                                 child: Column(
@@ -203,18 +235,17 @@ class BankBalanceCard extends StatelessWidget {
                                           width: 8,
                                           height: 8,
                                           decoration: BoxDecoration(
-                                            color: bankColor,
+                                            color: dotColor,
                                             shape: BoxShape.circle,
                                           ),
                                         ),
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
-                                            context.l10n.bankName(bank.bankName),
+                                            l10n.bankName(bank.bankName),
                                             style: theme.textTheme.labelSmall
                                                 ?.copyWith(
-                                              color:
-                                                  theme.colorScheme.onSurface,
+                                              color: semantic.onHeroMuted,
                                               fontWeight: FontWeight.w600,
                                             ),
                                             maxLines: 1,
@@ -225,14 +256,15 @@ class BankBalanceCard extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      context.l10n.formatCurrency(
+                                      l10n.formatCurrency(
                                         bank.totalBalanceRial,
                                         unit,
                                       ),
-                                      style:
-                                          theme.textTheme.labelMedium?.copyWith(
-                                        color: accentText,
-                                        fontWeight: FontWeight.bold,
+                                      style: AppTextStyles.tabular(
+                                        theme.textTheme.labelMedium?.copyWith(
+                                          color: semantic.onHero,
+                                          fontWeight: FontWeight.w700,
+                                        ),
                                       ),
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
@@ -249,7 +281,7 @@ class BankBalanceCard extends StatelessWidget {
                 ),
               ],
 
-              // Single bank mode: neutral per-card breakdown pills
+              // Single bank mode: per-card breakdown frosted pills
               if (isSingleBank &&
                   singleBankSummary != null &&
                   (singleBankSummary.cards.length > 1 ||
@@ -260,33 +292,40 @@ class BankBalanceCard extends StatelessWidget {
                   runSpacing: 8,
                   children: singleBankSummary.cards.map((card) {
                     final cardLabel = card.cardTail != null
-                        ? context.l10n.cardTailLabel(card.cardTail!)
-                        : context.l10n.otherAccounts;
+                        ? l10n.cardTailLabel(card.cardTail!)
+                        : l10n.otherAccounts;
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: theme.colorScheme.surface.withValues(alpha: 0.78),
+                        color: Colors.white.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.18),
+                        ),
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
                             '$cardLabel:',
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.labelSmall?.copyWith(
+                                color: semantic.onHeroMuted,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            context.l10n.formatCurrency(card.balanceRial, unit),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.onSurface,
+                            l10n.formatCurrency(card.balanceRial, unit),
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.labelSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: semantic.onHero,
+                              ),
                             ),
                           ),
                         ],
@@ -309,31 +348,37 @@ class CurrencyUnitToggle extends StatelessWidget {
     super.key,
     required this.unit,
     required this.onUnitChanged,
+    this.onHeroSurface = false,
   });
 
   final CurrencyUnit unit;
   final ValueChanged<CurrencyUnit> onUnitChanged;
+  final bool onHeroSurface;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Container(
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface.withValues(alpha: 0.72),
+        color: onHeroSurface
+            ? Colors.white.withValues(alpha: 0.14)
+            : theme.colorScheme.surface.withValues(alpha: 0.72),
         borderRadius: BorderRadius.circular(20),
       ),
-      padding: const EdgeInsets.all(2),
+      padding: const EdgeInsets.all(3),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           _UnitPill(
             label: context.l10n.currencyUnitLabel(CurrencyUnit.toman),
             selected: unit == CurrencyUnit.toman,
+            onHeroSurface: onHeroSurface,
             onTap: () => onUnitChanged(CurrencyUnit.toman),
           ),
           _UnitPill(
             label: context.l10n.currencyUnitLabel(CurrencyUnit.rial),
             selected: unit == CurrencyUnit.rial,
+            onHeroSurface: onHeroSurface,
             onTap: () => onUnitChanged(CurrencyUnit.rial),
           ),
         ],
@@ -346,32 +391,46 @@ class _UnitPill extends StatelessWidget {
   const _UnitPill({
     required this.label,
     required this.selected,
+    required this.onHeroSurface,
     required this.onTap,
   });
 
   final String label;
   final bool selected;
+  final bool onHeroSurface;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: selected ? theme.colorScheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(16),
-        ),
-        child: Text(
-          label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: selected
-                ? theme.colorScheme.onPrimary
-                : theme.colorScheme.onSurface,
-            fontWeight: FontWeight.bold,
+    final selectedBg =
+        onHeroSurface ? Colors.white : theme.colorScheme.primary;
+    final selectedFg =
+        onHeroSurface ? const Color(0xFF0F172A) : theme.colorScheme.onPrimary;
+    final unselectedFg =
+        onHeroSurface ? Colors.white.withValues(alpha: 0.85) : theme.colorScheme.onSurface;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: AppSemanticColors.motionDuration(
+            context,
+            const Duration(milliseconds: 180),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? selectedBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: selected ? selectedFg : unselectedFg,
+              fontWeight: FontWeight.bold,
+            ),
           ),
         ),
       ),

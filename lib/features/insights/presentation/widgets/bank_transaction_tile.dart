@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
-
-import '../../../../core/theme/app_colors.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/bank_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
@@ -25,14 +25,15 @@ class BankTransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final isCredit = message.txType == TransactionType.credit;
     final isDebit = message.txType == TransactionType.debit;
 
     final txAccentColor = isCredit
-        ? AppColors.contacts
+        ? semantic.credit
         : isDebit
-            ? AppColors.otp
-            : AppColors.bank;
+            ? semantic.debit
+            : theme.colorScheme.primary;
 
     final leadingIcon = isCredit
         ? Icons.arrow_downward_rounded
@@ -61,15 +62,19 @@ class BankTransactionTile extends StatelessWidget {
 
     return BankAccentCard(
       bankColor: bankColor,
-      borderRadius: 14,
+      borderRadius: 16,
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            CircleAvatar(
-              radius: 21,
-              backgroundColor: txAccentColor.withValues(alpha: 0.14),
+            Container(
+              width: 42,
+              height: 42,
+              decoration: BoxDecoration(
+                color: txAccentColor.withValues(alpha: 0.13),
+                borderRadius: BorderRadius.circular(12),
+              ),
               child: Icon(leadingIcon, color: txAccentColor, size: 20),
             ),
             const SizedBox(width: 12),
@@ -86,9 +91,11 @@ class BankTransactionTile extends StatelessWidget {
                       if (message.cardTail != null)
                         Text(
                           context.l10n.cardTailLabel(message.cardTail!),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.onSurfaceVariant,
-                            fontSize: 11,
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontSize: 11.5,
+                            ),
                           ),
                         ),
                       if (message.simSlot != null)
@@ -98,13 +105,15 @@ class BankTransactionTile extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
+                            color: semantic.subtleSurface,
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             context.l10n.simBadge(message.simSlot!),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              fontSize: 10,
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11,
+                              ),
                             ),
                           ),
                         ),
@@ -127,18 +136,22 @@ class BankTransactionTile extends StatelessWidget {
                     children: [
                       Text(
                         dateLabel,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: theme.colorScheme.outline,
-                          fontSize: 11,
+                        style: AppTextStyles.tabular(
+                          theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.outline,
+                            fontSize: 11.5,
+                          ),
                         ),
                       ),
                       if (balanceText != null)
                         Text(
                           balanceText,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.secondary,
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelSmall?.copyWith(
+                              color: theme.colorScheme.secondary,
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                         ),
                     ],
@@ -152,11 +165,13 @@ class BankTransactionTile extends StatelessWidget {
               children: [
                 Text(
                   amountText,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontWeight: FontWeight.bold,
-                    color: amountRial != null && amountRial > 0
-                        ? txAccentColor
-                        : theme.colorScheme.onSurfaceVariant,
+                  style: AppTextStyles.tabular(
+                    theme.textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: amountRial != null && amountRial > 0
+                          ? txAccentColor
+                          : theme.colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],

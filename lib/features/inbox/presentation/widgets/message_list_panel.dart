@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../../../../domain/repositories/message_repository.dart';
 import 'message_detail_sheet.dart';
@@ -9,7 +11,8 @@ import 'message_tile.dart';
 /// Shared searchable, SIM-filterable, DB-backed message list widget.
 ///
 /// Reused by both [RawInboxPage] and [CategoryPage] so filtering, empty states,
-/// and star/pin actions share a single implementation.
+/// skeleton loading, pull-to-refresh, and star/pin actions share one
+/// implementation.
 class MessageListPanel extends StatefulWidget {
   const MessageListPanel({
     super.key,
@@ -19,12 +22,14 @@ class MessageListPanel extends StatefulWidget {
     this.emptyTitle,
     this.emptySubtitle,
     this.onRetry,
+    this.onRefresh,
     this.onSimChanged,
     this.extraFilterBar,
     this.extraFilterBarBuilder,
     this.messageFilter,
     this.tileDimmedBuilder,
     this.tileStatusBadgeBuilder,
+    this.showCategoryBadges = false,
   });
 
   final IMessageRepository repository;
@@ -36,6 +41,7 @@ class MessageListPanel extends StatefulWidget {
   final String? emptyTitle;
   final String? emptySubtitle;
   final VoidCallback? onRetry;
+  final Future<void> Function()? onRefresh;
   final ValueChanged<int?>? onSimChanged;
   final Widget? extraFilterBar;
   final Widget? Function(
@@ -46,6 +52,7 @@ class MessageListPanel extends StatefulWidget {
   final bool Function(MessageEntity message)? tileDimmedBuilder;
   final Widget? Function(BuildContext context, MessageEntity message)?
       tileStatusBadgeBuilder;
+  final bool showCategoryBadges;
 
   @override
   State<MessageListPanel> createState() => _MessageListPanelState();
@@ -71,6 +78,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final stream = widget.streamFactory(_simFilter, _searchQuery);
 
@@ -88,79 +96,87 @@ class _MessageListPanelState extends State<MessageListPanel> {
           children: [
             // Search Bar
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
               child: TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
                   hintText: l10n.searchMessagesHint,
-                  prefixIcon: const Icon(Icons.search, size: 20),
+                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
-                          icon: const Icon(Icons.clear, size: 18),
+                          icon: const Icon(Icons.clear_rounded, size: 18),
                           onPressed: () {
                             _searchController.clear();
                             setState(() => _searchQuery = '');
                           },
                         )
                       : null,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    borderSide: BorderSide(
-                      color: theme.colorScheme.outlineVariant,
-                    ),
-                  ),
-                  filled: true,
-                  fillColor: theme.colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.3),
                 ),
                 onChanged: (val) => setState(() => _searchQuery = val.trim()),
               ),
             ),
 
-            // SIM Filter Chips
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-              child: Row(
-                children: [
-                  FilterChip(
-                    label: Text(l10n.allMessagesChip),
-                    selected: _simFilter == null,
-                    onSelected: (_) {
-                      setState(() => _simFilter = null);
-                      widget.onSimChanged?.call(null);
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                    label: Text(l10n.simCard(1)),
-                    selected: _simFilter == 1,
-                    onSelected: (_) {
-                      setState(() => _simFilter = 1);
-                      widget.onSimChanged?.call(1);
-                    },
-                  ),
-                  const SizedBox(width: 8),
-                  FilterChip(
-                    avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                    label: Text(l10n.simCard(2)),
-                    selected: _simFilter == 2,
-                    onSelected: (_) {
-                      setState(() => _simFilter = 2);
-                      widget.onSimChanged?.call(2);
-                    },
-                  ),
-                  const SizedBox(width: 12),
-                  Text(
-                    l10n.messageCountLabel(messages.length),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                      fontWeight: FontWeight.bold,
+            // SIM Filter Chips (adaptive height so large font scale never clips)
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 46),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 6,
+                ),
+                child: Row(
+                  children: [
+                    FilterChip(
+                      label: Text(l10n.allMessagesChip),
+                      selected: _simFilter == null,
+                      onSelected: (_) {
+                        setState(() => _simFilter = null);
+                        widget.onSimChanged?.call(null);
+                      },
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      avatar: const Icon(Icons.sim_card_outlined, size: 16),
+                      label: Text(l10n.simCard(1)),
+                      selected: _simFilter == 1,
+                      onSelected: (_) {
+                        setState(() => _simFilter = 1);
+                        widget.onSimChanged?.call(1);
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    FilterChip(
+                      avatar: const Icon(Icons.sim_card_outlined, size: 16),
+                      label: Text(l10n.simCard(2)),
+                      selected: _simFilter == 2,
+                      onSelected: (_) {
+                        setState(() => _simFilter = 2);
+                        widget.onSimChanged?.call(2);
+                      },
+                    ),
+                    const SizedBox(width: 12),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: semantic.subtleSurface,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        l10n.messageCountLabel(messages.length),
+                        style: AppTextStyles.tabular(
+                          theme.textTheme.labelMedium?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
 
@@ -171,7 +187,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
 
             // Message List
             Expanded(
-              child: _buildListState(theme, l10n, snapshot, messages),
+              child: _buildListState(theme, semantic, l10n, snapshot, messages),
             ),
           ],
         );
@@ -181,20 +197,69 @@ class _MessageListPanelState extends State<MessageListPanel> {
 
   Widget _buildListState(
     ThemeData theme,
+    AppSemanticColors semantic,
     AppLocalizations l10n,
     AsyncSnapshot<List<MessageEntity>> snapshot,
     List<MessageEntity> messages,
   ) {
     if (snapshot.connectionState == ConnectionState.waiting &&
         !snapshot.hasData) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const CircularProgressIndicator(),
-            const SizedBox(height: 16),
-            Text(l10n.loadingLocalDb),
-          ],
+      return ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        itemCount: 5,
+        itemBuilder: (context, _) => Container(
+          height: 104,
+          margin: const EdgeInsets.only(bottom: 10),
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: semantic.cardBorder),
+          ),
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Container(
+                    width: 120,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: semantic.subtleSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                  Container(
+                    width: 68,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: semantic.subtleSurface,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: semantic.subtleSurface,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Container(
+                width: 210,
+                height: 11,
+                decoration: BoxDecoration(
+                  color: semantic.subtleSurface,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+              ),
+            ],
+          ),
         ),
       );
     }
@@ -247,10 +312,18 @@ class _MessageListPanelState extends State<MessageListPanel> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(
-                Icons.mark_email_read_outlined,
-                size: 56,
-                color: theme.colorScheme.outline,
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: semantic.subtleSurface,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.mark_email_read_outlined,
+                  size: 36,
+                  color: theme.colorScheme.outline,
+                ),
               ),
               const SizedBox(height: 16),
               Text(
@@ -275,8 +348,10 @@ class _MessageListPanelState extends State<MessageListPanel> {
       );
     }
 
-    return ListView.builder(
-      physics: const BouncingScrollPhysics(),
+    final listView = ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(
+        parent: BouncingScrollPhysics(),
+      ),
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: messages.length,
       itemBuilder: (context, index) {
@@ -286,7 +361,9 @@ class _MessageListPanelState extends State<MessageListPanel> {
           message,
         );
         return MessageTile(
+          key: ValueKey(message.smsId),
           message: message,
+          showCategoryBadge: widget.showCategoryBadges,
           isDimmed: widget.tileDimmedBuilder?.call(message) ?? false,
           statusBadge: statusBadge,
           onTap: () => showMessageDetailSheet(
@@ -316,6 +393,15 @@ class _MessageListPanelState extends State<MessageListPanel> {
           },
         );
       },
+    );
+
+    if (widget.onRefresh == null) {
+      return listView;
+    }
+
+    return RefreshIndicator(
+      onRefresh: widget.onRefresh!,
+      child: listView,
     );
   }
 }

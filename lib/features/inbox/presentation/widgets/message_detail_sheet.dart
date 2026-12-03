@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/services/custom_rules_controller.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
+import '../../../../core/utils/otp_extractor.dart';
 import '../../../../core/utils/phone_normalizer.dart';
+import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/classifier/message_classifier.dart';
 import '../../../../domain/entities/category_info.dart';
 import '../../../../domain/entities/custom_rule.dart';
@@ -52,14 +57,28 @@ Future<void> showMessageDetailSheet({
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
         final theme = Theme.of(ctx);
+        final semantic = ctx.semanticColors;
         final l10n = ctx.l10n;
+        final catInfo = resolveCategoryInfo(currentCategory);
+        final catAccent = AppSemanticColors.readableAccent(
+          catInfo.color,
+          theme.brightness,
+        );
+        final otpCode =
+            currentCategory == 'otp' ? extractOtpCode(message.body) : null;
+        final resolvedBankName = currentCategory == 'bank'
+            ? (message.bankName?.trim().isNotEmpty == true
+                ? message.bankName!.trim()
+                : message.address.trim())
+            : null;
+
         return DraggableScrollableSheet(
-          initialChildSize: 0.5,
-          minChildSize: 0.3,
-          maxChildSize: 0.85,
+          initialChildSize: 0.56,
+          minChildSize: 0.34,
+          maxChildSize: 0.88,
           expand: false,
           builder: (_, scrollController) => Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
             child: ListView(
               controller: scrollController,
               children: [
@@ -75,14 +94,37 @@ Future<void> showMessageDetailSheet({
                 ),
                 const SizedBox(height: 16),
                 Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
+                    Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: catInfo.color.withValues(alpha: 0.14),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Icon(catInfo.icon, color: catAccent, size: 22),
+                    ),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        l10n.senderLabel(message.address),
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            l10n.senderLabel(message.address),
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            l10n.receivedAtLabel(message.date),
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (message.simSlot != null)
@@ -91,13 +133,82 @@ Future<void> showMessageDetailSheet({
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  l10n.receivedAtLabel(message.date),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                if (resolvedBankName != null && resolvedBankName.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      BankNameBadge(bankName: resolvedBankName),
+                      if (message.cardTail != null)
+                        Text(
+                          l10n.cardTailLabel(message.cardTail!),
+                          style: AppTextStyles.tabular(
+                            theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                ),
+                ],
+                if (otpCode != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer.withValues(
+                        alpha: 0.55,
+                      ),
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.pin_rounded,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            l10n.digits(otpCode),
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.titleLarge?.copyWith(
+                                color: theme.colorScheme.onPrimaryContainer,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                        FilledButton.icon(
+                          onPressed: () async {
+                            await Clipboard.setData(
+                              ClipboardData(text: otpCode),
+                            );
+                            HapticFeedback.selectionClick();
+                            if (!ctx.mounted) return;
+                            setSheetState(() {
+                              inlineNotice = l10n.otpCopiedNotice(
+                                l10n.digits(otpCode),
+                              );
+                              offerReclassify = false;
+                            });
+                          },
+                          icon: const Icon(Icons.copy_rounded, size: 16),
+                          label: Text(l10n.copyOtpAction),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
                 if (statusBadge != null) ...[
                   const SizedBox(height: 10),
                   Align(
@@ -116,7 +227,7 @@ Future<void> showMessageDetailSheet({
                             ? Icons.star_rounded
                             : Icons.star_outline_rounded,
                         size: 18,
-                        color: isStarred ? Colors.amber.shade700 : null,
+                        color: isStarred ? semantic.star : null,
                       ),
                       label: Text(
                         isStarred ? l10n.starredLabel : l10n.starActionLabel,
@@ -160,13 +271,13 @@ Future<void> showMessageDetailSheet({
                     ),
                     ActionChip(
                       avatar: Icon(
-                        resolveCategoryInfo(currentCategory).icon,
+                        catInfo.icon,
                         size: 18,
-                        color: resolveCategoryInfo(currentCategory).color,
+                        color: catAccent,
                       ),
                       label: Text(
                         isManualOverride
-                            ? '${l10n.categoryName(currentCategory, fallbackFa: resolveCategoryInfo(currentCategory).name)} (${l10n.manualOverrideBadge})'
+                            ? '${l10n.categoryName(currentCategory, fallbackFa: catInfo.name)} (${l10n.manualOverrideBadge})'
                             : l10n.moveFolderAction,
                       ),
                       onPressed: () async {
@@ -322,6 +433,19 @@ Future<void> showMessageDetailSheet({
                           });
                         },
                       ),
+                    ActionChip(
+                      avatar: const Icon(Icons.copy_all_rounded, size: 18),
+                      label: Text(l10n.copyTextAction),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: message.body));
+                        HapticFeedback.selectionClick();
+                        if (!ctx.mounted) return;
+                        setSheetState(() {
+                          inlineNotice = ctx.l10n.messageCopied;
+                          offerReclassify = false;
+                        });
+                      },
+                    ),
                   ],
                 ),
                 if (inlineNotice != null) ...[

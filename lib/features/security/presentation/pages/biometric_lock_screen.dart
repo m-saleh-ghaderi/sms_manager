@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/security/biometric_auth_service.dart';
 import '../../../../core/security/biometric_lock_controller.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
 import '../widgets/pin_keypad.dart';
 
 /// Wraps sensitive financial destinations (`/insights` and `/category/bank`) so
@@ -157,6 +159,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
         unlockOnSuccess: true,
       );
       if (!ok) {
+        HapticFeedback.heavyImpact();
         setState(() {
           _pinInput = '';
           _statusMessage = context.l10n.incorrectPinError;
@@ -178,6 +181,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
 
     final title = widget.isFinancialOnly
@@ -186,6 +190,9 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
     final subtitle = widget.isFinancialOnly
         ? l10n.lockFinancialSubtitle
         : l10n.lockAppSubtitle;
+    final vaultBadge = widget.isFinancialOnly
+        ? l10n.financialVaultBadge
+        : l10n.appLockVaultBadge;
     final badgeIcon = widget.isFinancialOnly
         ? Icons.account_balance_rounded
         : Icons.lock_outline_rounded;
@@ -207,16 +214,57 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    width: 84,
-                    height: 84,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 5,
+                    ),
                     decoration: BoxDecoration(
-                      color: theme.colorScheme.primaryContainer,
-                      shape: BoxShape.circle,
+                      color: semantic.subtleSurface,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: semantic.cardBorder),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.verified_user_outlined,
+                          size: 15,
+                          color: theme.colorScheme.secondary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          vaultBadge,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Container(
+                    width: 88,
+                    height: 88,
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [semantic.heroStart, semantic.heroEnd],
+                      ),
+                      borderRadius: BorderRadius.circular(26),
+                      boxShadow: [
+                        BoxShadow(
+                          color: semantic.heroEnd.withValues(alpha: 0.22),
+                          blurRadius: 18,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
                     child: Icon(
                       _showPinPad ? Icons.pin_outlined : badgeIcon,
                       size: 40,
-                      color: theme.colorScheme.primary,
+                      color: semantic.onHero,
                     ),
                   ),
                   const SizedBox(height: 20),

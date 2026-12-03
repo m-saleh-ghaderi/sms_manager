@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/localization/app_localizations.dart';
-
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/jalali_date.dart';
 
 /// Opens a Material 3 Persian (Shamsi) calendar dialog to select an inclusive date range.
@@ -72,6 +73,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final daysCount =
         JalaliDate.daysInMonth(_displayMonth.year, _displayMonth.month);
     final firstWeekdayOffset = _displayMonth.startOfMonth.persianWeekday;
@@ -97,9 +99,9 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
             width: double.infinity,
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
             decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest
-                  .withValues(alpha: 0.6),
+              color: semantic.subtleSurface,
               borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: semantic.cardBorder, width: 0.8),
             ),
             child: Text(
               effectiveStart == null
@@ -110,19 +112,22 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
                           effectiveStart,
                           effectiveEnd!,
                         ),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.primary,
-                fontWeight: FontWeight.w600,
+              style: AppTextStyles.tabular(
+                theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.primary,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
         ],
       ),
-      content: SizedBox(
-        width: 320,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 340, minWidth: 240),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
             // Month navigation row
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -230,11 +235,13 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
                     alignment: Alignment.center,
                     child: Text(
                       context.l10n.digits(dayNumber),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: textColor,
-                        fontWeight: isSelectedEdge || isToday
-                            ? FontWeight.bold
-                            : FontWeight.normal,
+                      style: AppTextStyles.tabular(
+                        theme.textTheme.bodySmall?.copyWith(
+                          color: textColor,
+                          fontWeight: isSelectedEdge || isToday
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
                       ),
                     ),
                   ),
@@ -242,6 +249,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
               },
             ),
           ],
+        ),
         ),
       ),
       actions: [

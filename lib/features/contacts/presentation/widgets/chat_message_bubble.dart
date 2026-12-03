@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../domain/entities/message_entity.dart';
 
 /// Chat-style message bubble for a contact conversation.
@@ -19,10 +21,14 @@ class ChatMessageBubble extends StatelessWidget {
   final MessageEntity message;
   final String highlightQuery;
 
-  TextSpan _buildHighlightedBody(ThemeData theme, Color textColor) {
+  TextSpan _buildHighlightedBody(
+    ThemeData theme,
+    AppSemanticColors semantic,
+    Color textColor,
+  ) {
     final baseStyle = theme.textTheme.bodyMedium?.copyWith(
       color: textColor,
-      height: 1.45,
+      height: 1.48,
     );
     final query = highlightQuery.trim();
     if (query.isEmpty) {
@@ -49,7 +55,7 @@ class ChatMessageBubble extends StatelessWidget {
         TextSpan(
           text: message.body.substring(index, index + query.length),
           style: baseStyle?.copyWith(
-            backgroundColor: Colors.amber.withValues(alpha: 0.45),
+            backgroundColor: semantic.searchHighlight,
             fontWeight: FontWeight.bold,
           ),
         ),
@@ -63,18 +69,19 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final isOutgoing = message.isOutgoing;
     final maxWidth = MediaQuery.sizeOf(context).width * 0.78;
 
     final bubbleColor = isOutgoing
         ? theme.colorScheme.primaryContainer
-        : theme.colorScheme.surfaceContainerHighest;
+        : theme.colorScheme.surfaceContainerLow;
     final textColor = isOutgoing
         ? theme.colorScheme.onPrimaryContainer
         : theme.colorScheme.onSurface;
     final metaColor = isOutgoing
-        ? theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.72)
+        ? theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.75)
         : theme.colorScheme.onSurfaceVariant;
 
     final radius = BorderRadius.only(
@@ -87,22 +94,23 @@ class ChatMessageBubble extends StatelessWidget {
     return Align(
       alignment: isOutgoing ? Alignment.centerRight : Alignment.centerLeft,
       child: Container(
-        constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 150),
+        constraints: BoxConstraints(maxWidth: maxWidth, minWidth: 96),
         margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
         decoration: BoxDecoration(
           color: bubbleColor,
           borderRadius: radius,
           border: Border.all(
             color: isOutgoing
-                ? theme.colorScheme.primary.withValues(alpha: 0.22)
-                : theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-            width: 0.7,
+                ? theme.colorScheme.primary.withValues(alpha: 0.25)
+                : semantic.cardBorder,
+            width: 0.9,
           ),
         ),
         child: InkWell(
           borderRadius: radius,
           onLongPress: () async {
             await Clipboard.setData(ClipboardData(text: message.body));
+            HapticFeedback.selectionClick();
             if (!context.mounted) return;
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
@@ -119,7 +127,7 @@ class ChatMessageBubble extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text.rich(
-                  _buildHighlightedBody(theme, textColor),
+                  _buildHighlightedBody(theme, semantic, textColor),
                   textAlign: TextAlign.start,
                 ),
                 const SizedBox(height: 8),
@@ -152,9 +160,11 @@ class ChatMessageBubble extends StatelessWidget {
                           const SizedBox(width: 4),
                           Text(
                             l10n.formatDateTimeNumeric(message.date),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: metaColor,
-                              fontSize: 10.5,
+                            style: AppTextStyles.tabular(
+                              theme.textTheme.labelSmall?.copyWith(
+                                color: metaColor,
+                                fontSize: 11,
+                              ),
                             ),
                           ),
                         ],

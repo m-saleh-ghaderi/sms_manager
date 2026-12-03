@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../core/utils/debug_discount_sms_seeder.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../data/sync/message_sync_service.dart';
@@ -174,6 +175,8 @@ class _CategoryPageState extends State<CategoryPage> {
         emptyTitle: _emptyTitleFor(l10n, categoryTitle, effectiveBank),
         emptySubtitle: _emptyMessageForCategory(l10n, widget.categoryId),
         onSimChanged: (sim) => setState(() => _simFilter = sim),
+        onRefresh: _syncService.syncInbox,
+        showCategoryBadges: widget.categoryId == 'starred',
         extraFilterBar: isBankCategory && banks != null && banks.isNotEmpty
             ? Padding(
                 padding: const EdgeInsets.only(bottom: 8),
@@ -238,10 +241,21 @@ class _CategoryPageState extends State<CategoryPage> {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            CircleAvatar(
-              radius: 14,
-              backgroundColor: category.color.withValues(alpha: 0.2),
-              child: Icon(category.icon, size: 16, color: category.color),
+            Container(
+              width: 30,
+              height: 30,
+              decoration: BoxDecoration(
+                color: category.color.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Icon(
+                category.icon,
+                size: 17,
+                color: AppSemanticColors.readableAccent(
+                  category.color,
+                  theme.brightness,
+                ),
+              ),
             ),
             const SizedBox(width: 8),
             Text(categoryTitle),

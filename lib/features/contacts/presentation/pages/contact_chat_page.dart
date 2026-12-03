@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../data/sources/sms_source.dart';
 import '../../../../domain/entities/message_entity.dart';
@@ -328,44 +330,82 @@ class _ContactChatPageState extends State<ContactChatPage> {
     return l10n.formatMonthDay(JalaliDate.fromDateTime(dt));
   }
 
+  String _avatarInitial(AppLocalizations l10n) {
+    final trimmed = _resolvedTitle.trim();
+    if (trimmed.isEmpty) return l10n.isPersian ? '؟' : '?';
+    final firstChar = String.fromCharCode(trimmed.runes.first);
+    if (RegExp(r'[0-9+]').hasMatch(firstChar)) return '#';
+    return firstChar.toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
     final showSubtitle = _resolvedTitle != _dialableAddress;
 
     return Scaffold(
       appBar: AppBar(
+        centerTitle: false,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
         ),
         titleSpacing: 0,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        title: Row(
           children: [
-            Text(
-              _resolvedTitle,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (showSubtitle)
-              Directionality(
-                textDirection: TextDirection.ltr,
+            Hero(
+              tag: 'contact_avatar_${widget.normalizedAddress}',
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: theme.colorScheme.primaryContainer,
                 child: Text(
-                  _dialableAddress,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                    fontSize: 11.5,
+                  _avatarInitial(l10n),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    color: theme.colorScheme.onPrimaryContainer,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    _resolvedTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (showSubtitle)
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text(
+                        _dialableAddress,
+                        style: AppTextStyles.tabular(
+                          theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           ],
         ),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.call_rounded),
+            tooltip: l10n.chatCallTooltip,
+            onPressed: _dialContact,
+          ),
           PopupMenuButton<_ChatMenuAction>(
             icon: const Icon(Icons.more_vert),
             tooltip: l10n.chatMenuTooltip,
@@ -548,6 +588,39 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   },
                 );
               },
+            ),
+          ),
+
+          // Read-only archive footer bar (respects bottom SafeArea)
+          SafeArea(
+            top: false,
+            child: Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerLow,
+                border: Border(top: BorderSide(color: semantic.cardBorder)),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.lock_clock_outlined,
+                    size: 15,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      l10n.readOnlyChatBanner,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ],

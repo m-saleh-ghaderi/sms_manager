@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../localization/app_localizations.dart';
+import '../theme/app_semantic_colors.dart';
 import '../theme/bank_colors.dart';
 
 /// Horizontal scrollable filter strip showing "همه بانک‌ها" plus each bank
@@ -24,61 +25,76 @@ class BankFilterStrip extends StatelessWidget {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
 
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 44),
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         padding: padding,
-        itemCount: 1 + banks.length,
-        separatorBuilder: (_, _) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return ChoiceChip(
-              avatar: const Icon(Icons.account_balance_rounded, size: 16),
-              label: Text(context.l10n.allBanksFilter),
-              selected: selectedBank == null,
-              onSelected: (_) => onSelectBank(null),
+        child: Row(
+          children: List.generate(1 + banks.length, (index) {
+            final chip = index == 0
+                ? ChoiceChip(
+                    avatar: const Icon(Icons.account_balance_rounded, size: 16),
+                    label: Text(context.l10n.allBanksFilter),
+                    selected: selectedBank == null,
+                    onSelected: (_) => onSelectBank(null),
+                  )
+                : () {
+                    final bankName = banks[index - 1];
+                    final brandColor = BankColors.colorFor(bankName);
+                    final readable = BankColors.readableAccent(
+                      brandColor,
+                      theme.brightness,
+                    );
+                    final isSelected = selectedBank == bankName;
+
+                    return ChoiceChip(
+                      avatar: isSelected
+                          ? null
+                          : Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: brandColor,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                      label: Text(
+                        context.l10n.bankName(bankName),
+                        style: TextStyle(
+                          color: readable,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.w600,
+                        ),
+                      ),
+                      selected: isSelected,
+                      checkmarkColor: readable,
+                      backgroundColor: brandColor.withValues(
+                        alpha: isDark ? 0.18 : 0.11,
+                      ),
+                      selectedColor: brandColor.withValues(
+                        alpha: isDark ? 0.30 : 0.21,
+                      ),
+                      side: BorderSide(
+                        color: brandColor.withValues(
+                          alpha: isSelected
+                              ? (isDark ? 0.72 : 0.58)
+                              : (isDark ? 0.38 : 0.26),
+                        ),
+                        width: isSelected ? 1.2 : 0.9,
+                      ),
+                      onSelected: (_) => onSelectBank(bankName),
+                    );
+                  }();
+
+            return Padding(
+              padding: EdgeInsetsDirectional.only(
+                end: index == banks.length ? 0 : 8,
+              ),
+              child: chip,
             );
-          }
-
-          final bankName = banks[index - 1];
-          final brandColor = BankColors.colorFor(bankName);
-          final readable = BankColors.readableAccent(brandColor, theme.brightness);
-          final isSelected = selectedBank == bankName;
-
-          return ChoiceChip(
-            avatar: isSelected
-                ? null
-                : Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: brandColor,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-            label: Text(
-              context.l10n.bankName(bankName),
-              style: TextStyle(
-                color: readable,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
-              ),
-            ),
-            selected: isSelected,
-            checkmarkColor: readable,
-            backgroundColor: brandColor.withValues(alpha: isDark ? 0.18 : 0.11),
-            selectedColor: brandColor.withValues(alpha: isDark ? 0.30 : 0.21),
-            side: BorderSide(
-              color: brandColor.withValues(
-                alpha: isSelected
-                    ? (isDark ? 0.72 : 0.58)
-                    : (isDark ? 0.38 : 0.26),
-              ),
-              width: isSelected ? 1.2 : 0.9,
-            ),
-            onSelected: (_) => onSelectBank(bankName),
-          );
-        },
+          }),
+        ),
       ),
     );
   }
@@ -110,12 +126,8 @@ class BankAccentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
-    final resolvedBorder = borderColor ??
-        theme.colorScheme.outlineVariant.withValues(
-          alpha: isDark ? 0.28 : 0.35,
-        );
+    final semantic = context.semanticColors;
+    final resolvedBorder = borderColor ?? semantic.cardBorder;
 
     return Card(
       margin: margin,
@@ -135,7 +147,7 @@ class BankAccentCard extends StatelessWidget {
             top: 0,
             bottom: 0,
             width: 4.0,
-            child: ColoredBox(color: bankColor.withValues(alpha: 0.88)),
+            child: ColoredBox(color: bankColor.withValues(alpha: 0.90)),
           ),
           InkWell(
             onTap: onTap,
@@ -167,9 +179,9 @@ class BankNameBadge extends StatelessWidget {
     final readable = BankColors.readableAccent(brandColor, theme.brightness);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
-        color: brandColor.withValues(alpha: isDark ? 0.22 : 0.13),
+        color: brandColor.withValues(alpha: isDark ? 0.22 : 0.12),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: brandColor.withValues(alpha: isDark ? 0.45 : 0.30),
@@ -193,7 +205,7 @@ class BankNameBadge extends StatelessWidget {
             style: theme.textTheme.labelSmall?.copyWith(
               color: readable,
               fontWeight: FontWeight.bold,
-              fontSize: 10.5,
+              fontSize: 11.5,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,

@@ -6,6 +6,8 @@ import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/services/category_order_service.dart';
+import '../../../../core/theme/app_semantic_colors.dart';
+import '../../../../core/theme/app_text_styles.dart';
 import '../../../../data/sync/message_sync_service.dart';
 import '../../../../domain/entities/category_count.dart';
 import '../../../../domain/repositories/message_repository.dart';
@@ -41,6 +43,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   // Selected SIM card filter: null = all, 1 = SIM 1, 2 = SIM 2
   int? _selectedSim;
   bool _isSyncing = false;
+  bool _isEditingOrder = false;
 
   @override
   void initState() {
@@ -116,42 +119,34 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     context.push(uri);
   }
 
+  void _openOtpCategory() {
+    final simQuery = _selectedSim != null ? '?sim=$_selectedSim' : '';
+    context.push('${AppRouter.categoryDetailPath('otp')}$simQuery');
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final semantic = context.semanticColors;
     final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.appName),
         actions: [
-          // SIM card filter menu (Requirement: dual-SIM support)
-          PopupMenuButton<int?>(
-            icon: Badge(
-              isLabelVisible: _selectedSim != null,
-              label: Text(l10n.digits(_selectedSim ?? '')),
-              child: const Icon(Icons.sim_card_outlined),
+          IconButton(
+            icon: Icon(
+              _isEditingOrder
+                  ? Icons.check_circle_rounded
+                  : Icons.swap_vert_rounded,
+              color: _isEditingOrder ? theme.colorScheme.primary : null,
             ),
-            tooltip: l10n.simFilterTooltip,
-            initialValue: _selectedSim,
-            onSelected: (sim) {
-              setState(() {
-                _selectedSim = sim;
-              });
+            tooltip: _isEditingOrder
+                ? l10n.doneEditingTooltip
+                : l10n.editOrderTooltip,
+            onPressed: () {
+              setState(() => _isEditingOrder = !_isEditingOrder);
             },
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: null,
-                child: Text(l10n.allSims),
-              ),
-              PopupMenuItem(
-                value: 1,
-                child: Text(l10n.simCard(1)),
-              ),
-              PopupMenuItem(
-                value: 2,
-                child: Text(l10n.simCard(2)),
-              ),
-            ],
           ),
           IconButton(
             icon: _isSyncing
@@ -167,60 +162,271 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         ],
       ),
       body: SafeArea(
-        child: Column(
-          children: [
-            // Search Bar
-            HomeSearchBar(
-              onTap: _openInboxPage,
-            ),
+        child: StreamBuilder<Map<String, CategoryCount>>(
+          stream: _repository.watchCategoryCounts(simSlot: _selectedSim),
+          builder: (context, snapshot) {
+            final counts = snapshot.data ?? const <String, CategoryCount>{};
+            var totalMessages = 0;
+            var totalUnread = 0;
+            for (final entry in counts.entries) {
+              if (entry.key == 'recent' || entry.key == 'starred') continue;
+              totalMessages += entry.value.total;
+              totalUnread += entry.value.unread;
+            }
+            final otpUnread = counts['otp']?.unread ?? 0;
 
-            // Active SIM Indicator banner if filtered
-            if (_selectedSim != null)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Row(
-                  children: [
-                    Chip(
-                      avatar: const Icon(Icons.filter_alt, size: 16),
-                      label: Text(l10n.showingSim(_selectedSim!)),
-                      onDeleted: () {
-                        setState(() {
-                          _selectedSim = null;
-                        });
-                      },
+            final categories = AppConstants.mockCategories.map((cat) {
+              final count = counts[cat.id] ?? CategoryCount.zero;
+              return cat.copyWith(
+                messageCount: count.total,
+                unreadCount: count.unread,
+              );
+            }).toList();
+            final orderedCategories =
+                _orderService.applyOrder(categories, _categoryOrder);
+
+            return Column(
+              children: [
+                // Search Bar
+                HomeSearchBar(onTap: _openInboxPage),
+
+                // Hero Summary + Inline SIM Selector + Quick OTP Shortcut
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: AlignmentDirectional.topStart,
+                        end: AlignmentDirectional.bottomEnd,
+                        colors: [semantic.heroStart, semantic.heroEnd],
+                      ),
+                      borderRadius: BorderRadius.circular(18),
                     ),
-                  ],
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Wrap(
+                                spacing: 14,
+                                runSpacing: 6,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  _HeroStatItem(
+                                    label: l10n.unreadSummaryLabel,
+                                    value: l10n.digits(totalUnread),
+                                    valueColor: semantic.onHero,
+                                    labelColor: semantic.onHeroMuted,
+                                  ),
+                                  _HeroStatItem(
+                                    label: l10n.totalMessagesShortLabel,
+                                    value: l10n.digits(totalMessages),
+                                    valueColor: semantic.onHero,
+                                    labelColor: semantic.onHeroMuted,
+                                  ),
+                                ],
+                              ),
+                            ),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: _openOtpCategory,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.14),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.pin_rounded,
+                                      size: 16,
+                                      color: semantic.onHero,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      otpUnread > 0
+                                          ? '${l10n.homeLatestOtpShortcut} (${l10n.digits(otpUnread)})'
+                                          : l10n.homeLatestOtpShortcut,
+                                      style: AppTextStyles.tabular(
+                                        theme.textTheme.labelMedium?.copyWith(
+                                          color: semantic.onHero,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              _HomeSimPill(
+                                label: l10n.allSims,
+                                selected: _selectedSim == null,
+                                onTap: () => setState(() => _selectedSim = null),
+                              ),
+                              const SizedBox(width: 8),
+                              _HomeSimPill(
+                                label: l10n.simCard(1),
+                                selected: _selectedSim == 1,
+                                onTap: () => setState(() => _selectedSim = 1),
+                              ),
+                              const SizedBox(width: 8),
+                              _HomeSimPill(
+                                label: l10n.simCard(2),
+                                selected: _selectedSim == 2,
+                                onTap: () => setState(() => _selectedSim = 2),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
 
-            // Grid of Categories backed by Drift DB Streams
-            Expanded(
-              child: StreamBuilder<Map<String, CategoryCount>>(
-                stream: _repository.watchCategoryCounts(
-                  simSlot: _selectedSim,
+                if (_isEditingOrder)
+                  Container(
+                    width: double.infinity,
+                    margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primaryContainer.withValues(
+                        alpha: 0.55,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.drag_indicator_rounded,
+                          size: 18,
+                          color: theme.colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            l10n.reorderHintBanner,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: theme.colorScheme.onPrimaryContainer,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                // Grid of Categories with pull-to-refresh
+                Expanded(
+                  child: RefreshIndicator(
+                    onRefresh: _syncInbox,
+                    child: CategoryGrid(
+                      categories: orderedCategories,
+                      selectedSim: _selectedSim,
+                      isEditingOrder: _isEditingOrder,
+                      onReorder: _onCategoryReorder,
+                    ),
+                  ),
                 ),
-                builder: (context, snapshot) {
-                  final counts =
-                      snapshot.data ?? const <String, CategoryCount>{};
-                  final categories = AppConstants.mockCategories.map((cat) {
-                    final count = counts[cat.id] ?? CategoryCount.zero;
-                    return cat.copyWith(
-                      messageCount: count.total,
-                      unreadCount: count.unread,
-                    );
-                  }).toList();
-                  final orderedCategories =
-                      _orderService.applyOrder(categories, _categoryOrder);
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
-                  return CategoryGrid(
-                    categories: orderedCategories,
-                    selectedSim: _selectedSim,
-                    onReorder: _onCategoryReorder,
-                  );
-                },
-              ),
+class _HeroStatItem extends StatelessWidget {
+  const _HeroStatItem({
+    required this.label,
+    required this.value,
+    required this.valueColor,
+    required this.labelColor,
+  });
+
+  final String label;
+  final String value;
+  final Color valueColor;
+  final Color labelColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          value,
+          style: AppTextStyles.tabular(
+            theme.textTheme.titleLarge?.copyWith(
+              color: valueColor,
+              fontWeight: FontWeight.w800,
             ),
-          ],
+          ),
+        ),
+        Text(
+          label,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: labelColor,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _HomeSimPill extends StatelessWidget {
+  const _HomeSimPill({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: selected
+          ? Colors.white
+          : Colors.white.withValues(alpha: 0.14),
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          child: Text(
+            label,
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: selected ? const Color(0xFF0F172A) : Colors.white,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+            ),
+          ),
         ),
       ),
     );
