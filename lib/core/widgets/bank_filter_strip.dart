@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../localization/app_localizations.dart';
 import '../theme/bank_colors.dart';
 
 /// Horizontal scrollable filter strip showing "همه بانک‌ها" plus each bank
@@ -34,7 +35,7 @@ class BankFilterStrip extends StatelessWidget {
           if (index == 0) {
             return ChoiceChip(
               avatar: const Icon(Icons.account_balance_rounded, size: 16),
-              label: const Text('همه بانک‌ها'),
+              label: Text(context.l10n.allBanksFilter),
               selected: selectedBank == null,
               onSelected: (_) => onSelectBank(null),
             );
@@ -57,7 +58,7 @@ class BankFilterStrip extends StatelessWidget {
                     ),
                   ),
             label: Text(
-              bankName,
+              context.l10n.bankName(bankName),
               style: TextStyle(
                 color: readable,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w600,
@@ -188,7 +189,7 @@ class BankNameBadge extends StatelessWidget {
           ),
           const SizedBox(width: 5),
           Text(
-            bankName,
+            context.l10n.bankName(bankName),
             style: theme.textTheme.labelSmall?.copyWith(
               color: readable,
               fontWeight: FontWeight.bold,

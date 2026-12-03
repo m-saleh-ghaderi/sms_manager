@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/theme/bank_colors.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/entities/financial_insights.dart';
 
@@ -25,12 +25,6 @@ class BankBalanceCard extends StatelessWidget {
   final String? selectedBank;
   final ValueChanged<String?>? onSelectBank;
 
-  String _formatDateTime(DateTime dt) {
-    final j = JalaliDate.fromDateTime(dt);
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '${j.formatNumeric()} • $hh:$mm';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -89,8 +83,8 @@ class BankBalanceCard extends StatelessWidget {
                       ),
                       Text(
                         isSingleBank
-                            ? 'موجودی مانده'
-                            : 'مجموع کل موجودی بانک‌ها',
+                            ? context.l10n.singleBankBalanceTitle
+                            : context.l10n.portfolioBalanceTitle,
                         style: theme.textTheme.titleSmall?.copyWith(
                           fontWeight: FontWeight.bold,
                           color: theme.colorScheme.onSecondaryContainer,
@@ -113,15 +107,17 @@ class BankBalanceCard extends StatelessWidget {
             if (!hasData)
               Text(
                 isSingleBank
-                    ? 'هنوز پیامکی با عدد «مانده» یا «موجودی» برای $selectedBank ثبت نشده است.'
-                    : 'هنوز پیامکی با عدد «مانده» یا «موجودی» در دیتابیس ثبت نشده است.',
+                    ? context.l10n.noBalanceSmsForBank(
+                        context.l10n.bankName(selectedBank!),
+                      )
+                    : context.l10n.noBalanceSmsAll,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               )
             else ...[
               Text(
-                CurrencyFormatter.format(displayBalanceRial, unit),
+                context.l10n.formatCurrency(displayBalanceRial, unit),
                 style: theme.textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: theme.colorScheme.onSecondaryContainer,
@@ -135,7 +131,7 @@ class BankBalanceCard extends StatelessWidget {
                 children: [
                   if (!isSingleBank)
                     Text(
-                      'مجموع ${portfolio.banks.length} بانک دارای مانده',
+                      context.l10n.banksWithBalanceCount(portfolio.banks.length),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSecondaryContainer
                             .withValues(alpha: 0.85),
@@ -144,7 +140,7 @@ class BankBalanceCard extends StatelessWidget {
                     ),
                   if (latestUpdate != null)
                     Text(
-                      'آخرین به‌روزرسانی: ${_formatDateTime(latestUpdate)}',
+                      context.l10n.lastUpdateLabel(latestUpdate),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -214,7 +210,7 @@ class BankBalanceCard extends StatelessWidget {
                                         const SizedBox(width: 6),
                                         Expanded(
                                           child: Text(
-                                            bank.bankName,
+                                            context.l10n.bankName(bank.bankName),
                                             style: theme.textTheme.labelSmall
                                                 ?.copyWith(
                                               color:
@@ -229,7 +225,7 @@ class BankBalanceCard extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 4),
                                     Text(
-                                      CurrencyFormatter.format(
+                                      context.l10n.formatCurrency(
                                         bank.totalBalanceRial,
                                         unit,
                                       ),
@@ -264,8 +260,8 @@ class BankBalanceCard extends StatelessWidget {
                   runSpacing: 8,
                   children: singleBankSummary.cards.map((card) {
                     final cardLabel = card.cardTail != null
-                        ? 'کارت ${card.cardTail}'
-                        : 'سایر حساب‌ها';
+                        ? context.l10n.cardTailLabel(card.cardTail!)
+                        : context.l10n.otherAccounts;
                     return Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
@@ -287,7 +283,7 @@ class BankBalanceCard extends StatelessWidget {
                           ),
                           const SizedBox(width: 6),
                           Text(
-                            CurrencyFormatter.format(card.balanceRial, unit),
+                            context.l10n.formatCurrency(card.balanceRial, unit),
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontWeight: FontWeight.bold,
                               color: theme.colorScheme.onSurface,
@@ -331,12 +327,12 @@ class CurrencyUnitToggle extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           _UnitPill(
-            label: 'تومان',
+            label: context.l10n.currencyUnitLabel(CurrencyUnit.toman),
             selected: unit == CurrencyUnit.toman,
             onTap: () => onUnitChanged(CurrencyUnit.toman),
           ),
           _UnitPill(
-            label: 'ریال',
+            label: context.l10n.currencyUnitLabel(CurrencyUnit.rial),
             selected: unit == CurrencyUnit.rial,
             onTap: () => onUnitChanged(CurrencyUnit.rial),
           ),

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/bank_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
-import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/entities/message_entity.dart';
 
@@ -39,26 +40,23 @@ class BankTransactionTile extends StatelessWidget {
             ? Icons.arrow_upward_rounded
             : Icons.account_balance_rounded;
 
-    final jDate = JalaliDate.fromDateTime(message.date);
-    final hh = message.date.hour.toString().padLeft(2, '0');
-    final mm = message.date.minute.toString().padLeft(2, '0');
-    final dateLabel = '${jDate.formatNumeric()} • $hh:$mm';
+    final dateLabel = context.l10n.formatDateTimeCompact(message.date);
 
     final amountRial = message.amountRial;
     final formattedValue = amountRial != null && amountRial > 0
-        ? CurrencyFormatter.format(amountRial, unit, includeUnit: false)
+        ? context.l10n.formatCurrency(amountRial, unit, includeUnit: false)
         : null;
-    final unitText = CurrencyFormatter.unitLabel(unit);
+    final unitText = context.l10n.currencyUnitLabel(unit);
     final amountText = formattedValue != null
         ? '${isCredit ? '\u200E+' : isDebit ? '\u200E-' : ''}$formattedValue $unitText'
-        : 'اطلاع‌رسانی بانکی';
+        : context.l10n.bankNotificationFallback;
 
     final displayBankTitle = message.bankName?.trim().isNotEmpty == true
         ? message.bankName!.trim()
-        : (message.address.isEmpty ? 'بانک ناشناس' : message.address);
+        : (message.address.isEmpty ? context.l10n.unknownBank : message.address);
     final bankColor = BankColors.colorFor(displayBankTitle);
     final balanceText = message.balanceRial != null
-        ? 'مانده: ${CurrencyFormatter.format(message.balanceRial!, unit)}'
+        ? context.l10n.balanceLine(message.balanceRial!, unit)
         : null;
 
     return BankAccentCard(
@@ -87,7 +85,7 @@ class BankTransactionTile extends StatelessWidget {
                       BankNameBadge(bankName: displayBankTitle),
                       if (message.cardTail != null)
                         Text(
-                          'کارت ${message.cardTail}',
+                          context.l10n.cardTailLabel(message.cardTail!),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                             fontSize: 11,
@@ -104,7 +102,7 @@ class BankTransactionTile extends StatelessWidget {
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
-                            'سیم ${message.simSlot}',
+                            context.l10n.simBadge(message.simSlot!),
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontSize: 10,
                             ),

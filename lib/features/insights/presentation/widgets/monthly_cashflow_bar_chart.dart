@@ -2,6 +2,9 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/utils/jalali_date.dart';
+
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../domain/entities/financial_insights.dart';
@@ -66,17 +69,23 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'نمودار ماهانه واریز و برداشت',
+                  context.l10n.monthlyChartTitle,
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                const Row(
+                Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _LegendDot(color: AppColors.contacts, label: 'واریز'),
-                    SizedBox(width: 12),
-                    _LegendDot(color: AppColors.otp, label: 'برداشت'),
+                    _LegendDot(
+                      color: AppColors.contacts,
+                      label: context.l10n.depositLabel,
+                    ),
+                    const SizedBox(width: 12),
+                    _LegendDot(
+                      color: AppColors.otp,
+                      label: context.l10n.withdrawalLabel,
+                    ),
                   ],
                 ),
               ],
@@ -98,7 +107,7 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${selectedMonth.monthName} ${selectedMonth.year} (${selectedMonth.transactionCount} تراکنش)',
+                      context.l10n.monthDetailHeader(selectedMonth),
                       style: theme.textTheme.labelMedium?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -109,14 +118,14 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                       runSpacing: 4,
                       children: [
                         Text(
-                          'واریز: ${CurrencyFormatter.format(selectedMonth.creditRial, widget.unit)}',
+                          '${context.l10n.depositLabel}: ${context.l10n.formatCurrency(selectedMonth.creditRial, widget.unit)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.contacts,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         Text(
-                          'برداشت: ${CurrencyFormatter.format(selectedMonth.debitRial, widget.unit)}',
+                          '${context.l10n.withdrawalLabel}: ${context.l10n.formatCurrency(selectedMonth.debitRial, widget.unit)}',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: AppColors.otp,
                             fontWeight: FontWeight.w600,
@@ -136,7 +145,7 @@ class _MonthlyCashflowBarChartState extends State<MonthlyCashflowBarChart> {
                 padding: const EdgeInsets.symmetric(vertical: 28),
                 child: Center(
                   child: Text(
-                    'در این بازه زمانی تراکنش مالی ثبت نشده است.',
+                    context.l10n.noChartTransactions,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -196,9 +205,9 @@ class _BarChartPlotArea extends StatelessWidget {
             children: yTicks
                 .map(
                   (tick) => Padding(
-                    padding: const EdgeInsets.only(left: 6),
+                    padding: const EdgeInsetsDirectional.only(end: 6),
                     child: Text(
-                      CurrencyFormatter.formatCompact(tick, unit),
+                      context.l10n.formatCompactCurrency(tick, unit),
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 10,
                         color: theme.colorScheme.onSurfaceVariant,
@@ -311,7 +320,7 @@ class _BarChartPlotArea extends StatelessWidget {
                             child: GestureDetector(
                               onTap: () => onSelectMonth(i),
                               child: Text(
-                                m.monthName,
+                                JalaliDate(m.year, m.month).localizedMonthName(isPersian: context.l10n.isPersian),
                                 textAlign: TextAlign.center,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,

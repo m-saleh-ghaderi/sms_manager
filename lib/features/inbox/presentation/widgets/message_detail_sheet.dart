@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../../../../domain/repositories/message_repository.dart';
-
-/// Warning message displayed when a category reaches its pin limit.
-const String pinLimitReachedMessage = 'حداکثر 2 پیام قابل پین کردن است';
 
 /// Opens a draggable bottom sheet displaying full SMS details and user actions.
 Future<void> showMessageDetailSheet({
@@ -31,6 +29,7 @@ Future<void> showMessageDetailSheet({
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setSheetState) {
         final theme = Theme.of(ctx);
+        final l10n = ctx.l10n;
         return DraggableScrollableSheet(
           initialChildSize: 0.5,
           minChildSize: 0.3,
@@ -57,7 +56,7 @@ Future<void> showMessageDetailSheet({
                   children: [
                     Expanded(
                       child: Text(
-                        'فرستنده: ${message.address.isEmpty ? 'نامشخص' : message.address}',
+                        l10n.senderLabel(message.address),
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -65,13 +64,13 @@ Future<void> showMessageDetailSheet({
                     ),
                     if (message.simSlot != null)
                       Chip(
-                        label: Text('سیم‌کارت ${message.simSlot}'),
+                        label: Text(l10n.simCard(message.simSlot!)),
                       ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'تاریخ دریافت: ${message.date.year}/${message.date.month}/${message.date.day} ساعت ${message.date.hour.toString().padLeft(2, '0')}:${message.date.minute.toString().padLeft(2, '0')}',
+                  l10n.receivedAtLabel(message.date),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -95,7 +94,9 @@ Future<void> showMessageDetailSheet({
                         size: 18,
                         color: isStarred ? Colors.amber.shade700 : null,
                       ),
-                      label: Text(isStarred ? 'نشان‌دار شده' : 'نشان‌دار کردن'),
+                      label: Text(
+                        isStarred ? l10n.starredLabel : l10n.starActionLabel,
+                      ),
                       onPressed: () async {
                         final next = !isStarred;
                         await repository.toggleStarred(message.smsId, next);
@@ -111,7 +112,9 @@ Future<void> showMessageDetailSheet({
                         size: 18,
                         color: isPinned ? theme.colorScheme.secondary : null,
                       ),
-                      label: Text(isPinned ? 'پین شده' : 'پین کردن'),
+                      label: Text(
+                        isPinned ? l10n.pinnedLabel : l10n.pinActionLabel,
+                      ),
                       onPressed: () async {
                         final next = !isPinned;
                         final allowed = await repository.togglePinned(
@@ -126,7 +129,7 @@ Future<void> showMessageDetailSheet({
                           });
                         } else {
                           setSheetState(() {
-                            pinErrorMessage = pinLimitReachedMessage;
+                            pinErrorMessage = l10n.pinLimitReached;
                           });
                         }
                       },

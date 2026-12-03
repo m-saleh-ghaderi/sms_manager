@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../data/sync/message_sync_service.dart';
 import '../../../../domain/repositories/message_repository.dart';
 import '../widgets/message_list_panel.dart';
@@ -62,10 +63,11 @@ class _RawInboxPageState extends State<RawInboxPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('صندوق پیام‌های دریافتی'),
+        title: Text(l10n.rawInboxTitle),
         actions: [
           if (_isSyncing)
             const Padding(
@@ -81,7 +83,7 @@ class _RawInboxPageState extends State<RawInboxPage> {
           else
             IconButton(
               icon: const Icon(Icons.sync_rounded),
-              tooltip: 'همگام‌سازی پیام‌های جدید',
+              tooltip: l10n.syncNewMessagesTooltip,
               onPressed: _syncInbox,
             ),
         ],
@@ -92,13 +94,13 @@ class _RawInboxPageState extends State<RawInboxPage> {
             MaterialBanner(
               backgroundColor: theme.colorScheme.errorContainer,
               content: Text(
-                'خطا در همگام‌سازی با گوشی (نمایش پیام‌های ذخیره‌شده): $_syncError',
+                l10n.syncErrorBanner(_syncError!),
                 style: TextStyle(color: theme.colorScheme.onErrorContainer),
               ),
               actions: [
                 TextButton(
                   onPressed: _syncInbox,
-                  child: const Text('تلاش مجدد'),
+                  child: Text(l10n.retry),
                 ),
               ],
             ),
@@ -106,7 +108,7 @@ class _RawInboxPageState extends State<RawInboxPage> {
             child: MessageListPanel(
               repository: _repository,
               initialSimFilter: widget.initialSimFilter,
-              emptySubtitle: 'صندوق پیام‌های ورودی دستگاه خالی است.',
+              emptySubtitle: l10n.rawInboxEmptySubtitle,
               onRetry: _syncInbox,
               streamFactory: (sim, query) => _repository.watchLatest(
                 simSlot: sim,

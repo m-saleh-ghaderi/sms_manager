@@ -394,7 +394,7 @@ void main() {
 
       expect(find.text('علی رضایی'), findsOneWidget);
       expect(find.text('شما: سلام علی'), findsOneWidget);
-      expect(find.text('3 گفتگو'), findsOneWidget);
+      expect(find.text('۳ گفتگو'), findsOneWidget);
 
       await tester.tap(find.byTooltip('پین کردن گفتگو').first);
       await tester.pumpAndSettle();
@@ -404,7 +404,7 @@ void main() {
       await tester.pump();
 
       expect(
-        find.text('حداکثر 2 پیام قابل پین کردن است'),
+        find.text('حداکثر ۲ پیام قابل پین کردن است'),
         findsOneWidget,
       );
     });
@@ -461,14 +461,14 @@ void main() {
       expect(find.text('09123456789'), findsOneWidget);
       expect(find.text('سلام، جلسه کی هست؟'), findsOneWidget);
       expect(find.text('ساعت ۱۱ دفتر هستم.'), findsOneWidget);
-      expect(find.text('سیم 1'), findsOneWidget);
-      expect(find.text('سیم 2'), findsOneWidget);
+      expect(find.text('سیم ۱'), findsOneWidget);
+      expect(find.text('سیم ۲'), findsOneWidget);
 
       final updated = await repo.watchContactConversation('09123456789').first;
       expect(updated.every((m) => m.isRead), isTrue);
 
       // Verify SIM badge sits at the physical left corner of the bubble.
-      final sim2Rect = tester.getRect(find.text('سیم 2'));
+      final sim2Rect = tester.getRect(find.text('سیم ۲'));
       final bubbleRect = tester.getRect(find.text('ساعت ۱۱ دفتر هستم.'));
       expect(sim2Rect.left, lessThanOrEqualTo(bubbleRect.left + 32));
 
@@ -478,7 +478,7 @@ void main() {
       await tester.tap(find.text('جزئیات مخاطب'));
       await tester.pumpAndSettle();
       expect(find.text('کل پیام‌های گفتگو'), findsOneWidget);
-      expect(find.text('2 پیام'), findsOneWidget);
+      expect(find.text('۲ پیام'), findsOneWidget);
 
       // Call directly from Details sheet.
       await tester.tap(find.text('تماس با مخاطب'));

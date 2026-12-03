@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/bank_colors.dart';
+import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/entities/message_entity.dart';
 
@@ -27,18 +29,18 @@ class MessageTile extends StatelessWidget {
   final bool isDimmed;
   final Widget? statusBadge;
 
-  static String formatDateTime(DateTime dt) {
-    final year = dt.year;
-    final month = dt.month.toString().padLeft(2, '0');
-    final day = dt.day.toString().padLeft(2, '0');
+  static String formatDateTime(DateTime dt, {bool isPersian = true}) {
+    final j = JalaliDate.fromDateTime(dt).formatNumeric(persianDigits: isPersian);
     final hour = dt.hour.toString().padLeft(2, '0');
     final minute = dt.minute.toString().padLeft(2, '0');
-    return '$year/$month/$day  $hour:$minute';
+    final formatted = '$j  $hour:$minute';
+    return isPersian ? AppLocalizations.fa.digits(formatted) : formatted;
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isBankSms = message.primaryCategory == 'bank';
     final resolvedBankName = isBankSms
         ? (message.bankName?.trim().isNotEmpty == true
@@ -79,7 +81,7 @@ class MessageTile extends StatelessWidget {
                 ],
                 Expanded(
                   child: Text(
-                    message.address.isEmpty ? 'نامشخص' : message.address,
+                    message.address.isEmpty ? l10n.unknownSender : message.address,
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight:
                           message.isRead ? FontWeight.w600 : FontWeight.bold,
@@ -102,7 +104,7 @@ class MessageTile extends StatelessWidget {
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(
-                      'سیم ${message.simSlot}',
+                      l10n.simBadge(message.simSlot!),
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: message.simSlot == 1
                             ? theme.colorScheme.onPrimaryContainer
@@ -115,7 +117,7 @@ class MessageTile extends StatelessWidget {
                   const SizedBox(width: 8),
                 ],
                 Text(
-                  formatDateTime(message.date),
+                  l10n.formatDateTimeNumeric(message.date),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                     fontSize: 11,
@@ -135,7 +137,7 @@ class MessageTile extends StatelessWidget {
                 BankNameBadge(bankName: resolvedBankName),
                 if (message.cardTail != null)
                   Text(
-                    'کارت ${message.cardTail}',
+                    l10n.cardTailLabel(message.cardTail!),
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontSize: 11,
@@ -177,8 +179,9 @@ class MessageTile extends StatelessWidget {
                 if (onTogglePin != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip:
-                        message.isPinned ? 'برداشتن پین' : 'پین کردن پیام',
+                    tooltip: message.isPinned
+                        ? l10n.unpinMessageTooltip
+                        : l10n.pinMessageTooltip,
                     onPressed: onTogglePin,
                     icon: Icon(
                       message.isPinned
@@ -193,8 +196,9 @@ class MessageTile extends StatelessWidget {
                 if (onToggleStar != null)
                   IconButton(
                     visualDensity: VisualDensity.compact,
-                    tooltip:
-                        message.isStarred ? 'حذف نشان' : 'نشان‌دار کردن',
+                    tooltip: message.isStarred
+                        ? l10n.unstarMessageTooltip
+                        : l10n.starMessageTooltip,
                     onPressed: onToggleStar,
                     icon: Icon(
                       message.isStarred

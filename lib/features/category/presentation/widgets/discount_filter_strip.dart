@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/utils/jalali_date.dart';
+
 /// Filter options shown inside the Discount category screen.
 enum DiscountFilter {
   all,
@@ -30,6 +33,7 @@ class DiscountFilterStrip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isDark = theme.brightness == Brightness.dark;
 
     return SizedBox(
@@ -40,7 +44,7 @@ class DiscountFilterStrip extends StatelessWidget {
         children: [
           ChoiceChip(
             avatar: const Icon(Icons.local_offer_rounded, size: 16),
-            label: Text('همه ($totalCount)'),
+            label: Text(l10n.discountFilterAll(totalCount)),
             selected: selectedFilter == DiscountFilter.all,
             onSelected: (_) => onSelectFilter(DiscountFilter.all),
           ),
@@ -54,7 +58,7 @@ class DiscountFilterStrip extends StatelessWidget {
                   : Colors.green.shade600,
             ),
             label: Text(
-              'فعال ($activeCount)',
+              l10n.discountFilterActive(activeCount),
               style: TextStyle(
                 color: selectedFilter == DiscountFilter.active
                     ? (isDark ? Colors.green.shade300 : Colors.green.shade800)
@@ -79,7 +83,7 @@ class DiscountFilterStrip extends StatelessWidget {
               color: theme.colorScheme.error,
             ),
             label: Text(
-              'منقضی شده ($expiredCount)',
+              l10n.discountFilterExpired(expiredCount),
               style: TextStyle(
                 color: selectedFilter == DiscountFilter.expired
                     ? theme.colorScheme.error
@@ -106,15 +110,16 @@ class DiscountExpiryBadge extends StatelessWidget {
   const DiscountExpiryBadge({
     super.key,
     required this.isExpired,
-    this.formattedExpiryDate,
+    this.jalaliExpiry,
   });
 
   final bool isExpired;
-  final String? formattedExpiryDate;
+  final JalaliDate? jalaliExpiry;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isDark = theme.brightness == Brightness.dark;
 
     final Color fgColor;
@@ -132,17 +137,13 @@ class DiscountExpiryBadge extends StatelessWidget {
         alpha: isDark ? 0.45 : 0.35,
       );
       icon = Icons.event_busy_rounded;
-      label = formattedExpiryDate != null
-          ? 'منقضی شده • $formattedExpiryDate'
-          : 'منقضی شده';
+      label = l10n.discountExpiredBadge(jalaliExpiry);
     } else {
       fgColor = isDark ? Colors.green.shade300 : Colors.green.shade800;
       bgColor = Colors.green.withValues(alpha: isDark ? 0.20 : 0.11);
       borderColor = Colors.green.withValues(alpha: isDark ? 0.42 : 0.30);
       icon = Icons.event_available_rounded;
-      label = formattedExpiryDate != null
-          ? 'معتبر تا $formattedExpiryDate'
-          : 'فعال';
+      label = l10n.discountValidBadge(jalaliExpiry);
     }
 
     return Container(

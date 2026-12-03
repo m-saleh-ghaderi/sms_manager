@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../../../../domain/repositories/message_repository.dart';
 import 'message_detail_sheet.dart';
@@ -15,8 +16,8 @@ class MessageListPanel extends StatefulWidget {
     required this.repository,
     required this.streamFactory,
     this.initialSimFilter,
-    this.emptyTitle = 'هیچ پیامی یافت نشد',
-    this.emptySubtitle = 'در این بخش پیامی ثبت نشده است.',
+    this.emptyTitle,
+    this.emptySubtitle,
     this.onRetry,
     this.onSimChanged,
     this.extraFilterBar,
@@ -32,8 +33,8 @@ class MessageListPanel extends StatefulWidget {
     String searchQuery,
   ) streamFactory;
   final int? initialSimFilter;
-  final String emptyTitle;
-  final String emptySubtitle;
+  final String? emptyTitle;
+  final String? emptySubtitle;
   final VoidCallback? onRetry;
   final ValueChanged<int?>? onSimChanged;
   final Widget? extraFilterBar;
@@ -70,6 +71,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final stream = widget.streamFactory(_simFilter, _searchQuery);
 
     return StreamBuilder<List<MessageEntity>>(
@@ -90,7 +92,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
               child: TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
-                  hintText: 'جستجو در پیام‌ها یا شماره فرستنده...',
+                  hintText: l10n.searchMessagesHint,
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: _searchQuery.isNotEmpty
                       ? IconButton(
@@ -123,7 +125,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
               child: Row(
                 children: [
                   FilterChip(
-                    label: const Text('همه پیام‌ها'),
+                    label: Text(l10n.allMessagesChip),
                     selected: _simFilter == null,
                     onSelected: (_) {
                       setState(() => _simFilter = null);
@@ -133,7 +135,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
                   const SizedBox(width: 8),
                   FilterChip(
                     avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                    label: const Text('سیم‌کارت ۱'),
+                    label: Text(l10n.simCard(1)),
                     selected: _simFilter == 1,
                     onSelected: (_) {
                       setState(() => _simFilter = 1);
@@ -143,7 +145,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
                   const SizedBox(width: 8),
                   FilterChip(
                     avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                    label: const Text('سیم‌کارت ۲'),
+                    label: Text(l10n.simCard(2)),
                     selected: _simFilter == 2,
                     onSelected: (_) {
                       setState(() => _simFilter = 2);
@@ -152,7 +154,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
                   ),
                   const SizedBox(width: 12),
                   Text(
-                    '${messages.length} پیام',
+                    l10n.messageCountLabel(messages.length),
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                       fontWeight: FontWeight.bold,
@@ -169,7 +171,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
 
             // Message List
             Expanded(
-              child: _buildListState(theme, snapshot, messages),
+              child: _buildListState(theme, l10n, snapshot, messages),
             ),
           ],
         );
@@ -179,18 +181,19 @@ class _MessageListPanelState extends State<MessageListPanel> {
 
   Widget _buildListState(
     ThemeData theme,
+    AppLocalizations l10n,
     AsyncSnapshot<List<MessageEntity>> snapshot,
     List<MessageEntity> messages,
   ) {
     if (snapshot.connectionState == ConnectionState.waiting &&
         !snapshot.hasData) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            CircularProgressIndicator(),
-            SizedBox(height: 16),
-            Text('در حال بارگذاری از دیتابیس محلی...'),
+            const CircularProgressIndicator(),
+            const SizedBox(height: 16),
+            Text(l10n.loadingLocalDb),
           ],
         ),
       );
@@ -210,7 +213,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
               ),
               const SizedBox(height: 12),
               Text(
-                'خطا در خواندن دیتابیس محلی',
+                l10n.dbReadErrorTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -228,7 +231,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
                 FilledButton.icon(
                   onPressed: widget.onRetry,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('تلاش مجدد'),
+                  label: Text(l10n.retry),
                 ),
               ],
             ],
@@ -251,7 +254,7 @@ class _MessageListPanelState extends State<MessageListPanel> {
               ),
               const SizedBox(height: 16),
               Text(
-                widget.emptyTitle,
+                widget.emptyTitle ?? l10n.noMessagesFoundTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -259,8 +262,8 @@ class _MessageListPanelState extends State<MessageListPanel> {
               const SizedBox(height: 6),
               Text(
                 _searchQuery.isNotEmpty
-                    ? 'نتیجه‌ای برای جستجوی شما پیدا نشد.'
-                    : widget.emptySubtitle,
+                    ? l10n.noSearchResultsSubtitle
+                    : (widget.emptySubtitle ?? l10n.noMessagesDefaultSubtitle),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -305,8 +308,8 @@ class _MessageListPanelState extends State<MessageListPanel> {
               ScaffoldMessenger.of(context)
                 ..hideCurrentSnackBar()
                 ..showSnackBar(
-                  const SnackBar(
-                    content: Text(pinLimitReachedMessage),
+                  SnackBar(
+                    content: Text(l10n.pinLimitReached),
                   ),
                 );
             }

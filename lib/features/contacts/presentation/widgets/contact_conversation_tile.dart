@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../domain/entities/contact_conversation.dart';
 
@@ -33,9 +34,9 @@ class ContactConversationTile extends StatelessWidget {
     return _avatarPalette[hash % _avatarPalette.length];
   }
 
-  String _avatarInitial() {
+  String _avatarInitial(AppLocalizations l10n) {
     final trimmed = conversation.displayName.trim();
-    if (trimmed.isEmpty) return '؟';
+    if (trimmed.isEmpty) return l10n.isPersian ? '؟' : '?';
     final firstRune = trimmed.runes.first;
     final firstChar = String.fromCharCode(firstRune);
     if (RegExp(r'[0-9+]').hasMatch(firstChar)) {
@@ -44,31 +45,30 @@ class ContactConversationTile extends StatelessWidget {
     return firstChar.toUpperCase();
   }
 
-  String _formatLastDate(DateTime dt) {
+  String _formatLastDate(AppLocalizations l10n, DateTime dt) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final msgDay = DateTime(dt.year, dt.month, dt.day);
     final diff = today.difference(msgDay).inDays;
 
     if (diff == 0) {
-      final hh = dt.hour.toString().padLeft(2, '0');
-      final mm = dt.minute.toString().padLeft(2, '0');
-      return '$hh:$mm';
+      return l10n.formatTimeOnly(dt);
     }
     if (diff == 1) {
-      return 'دیروز';
+      return l10n.yesterday;
     }
-    return JalaliDate.fromDateTime(dt).formatNumeric();
+    return l10n.formatJalali(JalaliDate.fromDateTime(dt));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final last = conversation.lastMessage;
     final hasUnread = conversation.unreadCount > 0;
     final avatarColor = _avatarColor();
 
-    final previewPrefix = last.isOutgoing ? 'شما: ' : '';
+    final previewPrefix = last.isOutgoing ? l10n.youPrefix : '';
     final previewText = '$previewPrefix${last.body.replaceAll('\n', ' ').trim()}';
 
     return Card(
@@ -96,7 +96,7 @@ class ContactConversationTile extends StatelessWidget {
                 radius: 24,
                 backgroundColor: avatarColor.withValues(alpha: 0.16),
                 child: Text(
-                  _avatarInitial(),
+                  _avatarInitial(l10n),
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: avatarColor,
                     fontWeight: FontWeight.bold,
@@ -131,7 +131,7 @@ class ContactConversationTile extends StatelessWidget {
                         ),
                         const SizedBox(width: 8),
                         Text(
-                          _formatLastDate(last.date),
+                          _formatLastDate(l10n, last.date),
                           style: theme.textTheme.labelSmall?.copyWith(
                             color: hasUnread
                                 ? theme.colorScheme.primary
@@ -171,7 +171,7 @@ class ContactConversationTile extends StatelessWidget {
                               borderRadius: BorderRadius.circular(10),
                             ),
                             child: Text(
-                              '${conversation.unreadCount}',
+                              l10n.digits(conversation.unreadCount),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onPrimary,
                                 fontWeight: FontWeight.bold,
@@ -188,8 +188,8 @@ class ContactConversationTile extends StatelessWidget {
                             minHeight: 30,
                           ),
                           tooltip: conversation.isPinned
-                              ? 'برداشتن پین'
-                              : 'پین کردن گفتگو',
+                              ? l10n.unpinMessageTooltip
+                              : l10n.pinConversationTooltip,
                           onPressed: onTogglePin,
                           icon: Icon(
                             conversation.isPinned

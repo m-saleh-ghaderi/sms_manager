@@ -12,18 +12,42 @@ import androidx.core.content.ContextCompat
  * localized Persian category label in notifications even when Flutter is closed.
  */
 object SmsCategoryHelper {
+    const val NATIVE_PREFS_NAME = "sms_manager_native_prefs"
+    const val KEY_APP_LANGUAGE = "language"
+
     data class CategoryBadge(
         val id: String,
         val notificationTitle: String,
         val contactName: String? = null,
     )
 
+    fun isEnglish(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getString(KEY_APP_LANGUAGE, "fa") == "en"
+    }
+
+    fun toPersianDigits(input: String): String {
+        val sb = StringBuilder(input.length)
+        for (ch in input) {
+            if (ch in '0'..'9') {
+                sb.append(('۰'.code + (ch.code - '0'.code)).toChar())
+            } else {
+                sb.append(ch)
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun localizedTitle(isEn: Boolean, fa: String, en: String): String =
+        if (isEn) en else fa
+
     fun classify(context: Context, address: String, body: String): CategoryBadge {
+        val isEn = isEnglish(context)
         val contactName = lookupContactName(context, address)
         if (contactName != null) {
             return CategoryBadge(
                 id = "contacts",
-                notificationTitle = "👤 پیام از مخاطب",
+                notificationTitle = localizedTitle(isEn, "👤 پیام از مخاطب", "👤 Contact Message"),
                 contactName = contactName,
             )
         }
@@ -32,50 +56,50 @@ object SmsCategoryHelper {
         val addr = normalizeText(address)
 
         if (matchesAny(text, otpPhrases) || otpRegex.containsMatchIn(text)) {
-            return CategoryBadge("otp", "🔑 کد تأیید")
+            return CategoryBadge("otp", localizedTitle(isEn, "🔑 کد تأیید", "🔑 Verification Code"))
         }
 
         if (hasStrongPhishingSignal(text)) {
-            return CategoryBadge("suspicious", "⚠️ پیام مشکوک")
+            return CategoryBadge("suspicious", localizedTitle(isEn, "⚠️ پیام مشکوک", "⚠️ Suspicious SMS"))
         }
 
         if (matchesBank(text, addr)) {
-            return CategoryBadge("bank", "🏦 پیام بانکی")
+            return CategoryBadge("bank", localizedTitle(isEn, "🏦 پیام بانکی", "🏦 Bank Message"))
         }
 
         if (matchesAny(text, billPhrases)) {
-            return CategoryBadge("bill", "🧾 قبوض و پرداخت")
+            return CategoryBadge("bill", localizedTitle(isEn, "🧾 قبوض و پرداخت", "🧾 Bill & Payment"))
         }
 
         if (matchesGovernment(text, addr)) {
-            return CategoryBadge("government", "🏛️ خدمات دولتی")
+            return CategoryBadge("government", localizedTitle(isEn, "🏛️ خدمات دولتی", "🏛️ Gov Services"))
         }
 
         if (matchesOperator(text, addr)) {
-            return CategoryBadge("operator", "📶 اپراتور")
+            return CategoryBadge("operator", localizedTitle(isEn, "📶 اپراتور", "📶 Telecom Operator"))
         }
 
         if (matchesAny(text, orderPhrases) || matchesAny(addr, orderSenders)) {
-            return CategoryBadge("order", "📦 سفارش و مرسوله")
+            return CategoryBadge("order", localizedTitle(isEn, "📦 سفارش و مرسوله", "📦 Order & Delivery"))
         }
 
         if (matchesAny(text, travelPhrases) || matchesAny(addr, travelSenders)) {
-            return CategoryBadge("travel", "✈️ سفر و رزرو")
+            return CategoryBadge("travel", localizedTitle(isEn, "✈️ سفر و رزرو", "✈️ Travel & Booking"))
         }
 
         if (matchesAny(text, discountPhrases) || discountPercentRegex.containsMatchIn(text)) {
-            return CategoryBadge("discount", "🏷️ تخفیف‌ها")
+            return CategoryBadge("discount", localizedTitle(isEn, "🏷️ تخفیف‌ها", "🏷️ Discount Offer"))
         }
 
         if (matchesAny(text, suspiciousPhrases) || suspiciousLinkRegex.containsMatchIn(text)) {
-            return CategoryBadge("suspicious", "⚠️ پیام مشکوک")
+            return CategoryBadge("suspicious", localizedTitle(isEn, "⚠️ پیام مشکوک", "⚠️ Suspicious SMS"))
         }
 
         if (matchesPromo(text, addr)) {
-            return CategoryBadge("promo", "📢 تبلیغاتی")
+            return CategoryBadge("promo", localizedTitle(isEn, "📢 تبلیغاتی", "📢 Promotional"))
         }
 
-        return CategoryBadge("unknown", "💬 پیامک جدید")
+        return CategoryBadge("unknown", localizedTitle(isEn, "💬 پیامک جدید", "💬 New SMS"))
     }
 
     private fun lookupContactName(context: Context, address: String): String? {

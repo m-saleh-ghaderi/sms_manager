@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
+
 import '../../../../core/utils/jalali_date.dart';
 
 /// Opens a Material 3 Persian (Shamsi) calendar dialog to select an inclusive date range.
@@ -85,7 +87,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'انتخاب بازه زمانی شمسی',
+            context.l10n.shamsiDialogTitle,
             style: theme.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -101,10 +103,13 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
             ),
             child: Text(
               effectiveStart == null
-                  ? 'تاریخ شروع را انتخاب کنید'
+                  ? context.l10n.selectStartDate
                   : _endDate == null
-                      ? 'از ${effectiveStart.formatNumeric()} — تاریخ پایان را انتخاب کنید'
-                      : 'از ${effectiveStart.formatNumeric()} تا ${effectiveEnd!.formatNumeric()}',
+                      ? context.l10n.selectedStartPickEnd(effectiveStart)
+                      : context.l10n.selectedRangeText(
+                          effectiveStart,
+                          effectiveEnd!,
+                        ),
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.primary,
                 fontWeight: FontWeight.w600,
@@ -123,19 +128,29 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 IconButton(
-                  tooltip: 'ماه قبل',
-                  icon: const Icon(Icons.chevron_left_rounded),
+                  tooltip: context.l10n.prevMonthTooltip,
+                  icon: Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_right_rounded
+                        : Icons.chevron_left_rounded,
+                  ),
                   onPressed: () => _shiftMonth(-1),
                 ),
                 Text(
-                  _displayMonth.formatMonthYear(),
+                  _displayMonth.formatMonthYear(
+                    isPersian: context.l10n.isPersian,
+                  ),
                   style: theme.textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
                 ),
                 IconButton(
-                  tooltip: 'ماه بعد',
-                  icon: const Icon(Icons.chevron_right_rounded),
+                  tooltip: context.l10n.nextMonthTooltip,
+                  icon: Icon(
+                    Directionality.of(context) == TextDirection.rtl
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                  ),
                   onPressed: () => _shiftMonth(1),
                 ),
               ],
@@ -144,7 +159,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
 
             // Weekday headers (Saturday -> Friday)
             Row(
-              children: JalaliDate.shortWeekdayNames
+              children: (context.l10n.isPersian ? JalaliDate.shortWeekdayNames : JalaliDate.englishShortWeekdayNames)
                   .map(
                     (day) => Expanded(
                       child: Center(
@@ -214,7 +229,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      '$dayNumber',
+                      context.l10n.digits(dayNumber),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: textColor,
                         fontWeight: isSelectedEdge || isToday
@@ -232,7 +247,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
       actions: [
         TextButton(
           onPressed: () => Navigator.of(context).pop(),
-          child: const Text('انصراف'),
+          child: Text(context.l10n.cancel),
         ),
         FilledButton(
           onPressed: effectiveStart == null
@@ -243,7 +258,7 @@ class _ShamsiDateRangeDialogState extends State<_ShamsiDateRangeDialog> {
                     end: effectiveEnd ?? effectiveStart,
                   ));
                 },
-          child: const Text('تایید بازه'),
+          child: Text(context.l10n.confirmRange),
         ),
       ],
     );

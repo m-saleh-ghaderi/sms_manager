@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/services/category_order_service.dart';
 import '../../../../data/sync/message_sync_service.dart';
@@ -117,18 +118,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = context.l10n;
+
     return Scaffold(
       appBar: AppBar(
-        title: const Text(AppConstants.appName),
+        title: Text(l10n.appName),
         actions: [
           // SIM card filter menu (Requirement: dual-SIM support)
           PopupMenuButton<int?>(
             icon: Badge(
               isLabelVisible: _selectedSim != null,
-              label: Text('$_selectedSim'),
+              label: Text(l10n.digits(_selectedSim ?? '')),
               child: const Icon(Icons.sim_card_outlined),
             ),
-            tooltip: 'فیلتر سیم‌کارت',
+            tooltip: l10n.simFilterTooltip,
             initialValue: _selectedSim,
             onSelected: (sim) {
               setState(() {
@@ -136,17 +139,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               });
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: null,
-                child: Text('هر دو سیم‌کارت'),
+                child: Text(l10n.allSims),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 1,
-                child: Text('سیم‌کارت ۱'),
+                child: Text(l10n.simCard(1)),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 2,
-                child: Text('سیم‌کارت ۲'),
+                child: Text(l10n.simCard(2)),
               ),
             ],
           ),
@@ -158,7 +161,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh_rounded),
-            tooltip: 'همگام‌سازی پیام‌ها',
+            tooltip: l10n.syncMessagesTooltip,
             onPressed: _isSyncing ? null : _syncInbox,
           ),
         ],
@@ -179,7 +182,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                   children: [
                     Chip(
                       avatar: const Icon(Icons.filter_alt, size: 16),
-                      label: Text('نمایش سیم‌کارت $_selectedSim'),
+                      label: Text(l10n.showingSim(_selectedSim!)),
                       onDeleted: () {
                         setState(() {
                           _selectedSim = null;

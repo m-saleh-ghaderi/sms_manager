@@ -140,7 +140,7 @@ void main() {
     await tester.pump();
 
     expect(
-      find.text('حداکثر 2 پیام قابل پین کردن است'),
+      find.text('حداکثر ۲ پیام قابل پین کردن است'),
       findsOneWidget,
     );
   });

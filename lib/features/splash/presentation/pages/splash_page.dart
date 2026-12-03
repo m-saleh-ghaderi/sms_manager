@@ -1,16 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/constants/app_constants.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/permissions/permission_service.dart';
 import '../../../../core/router/app_router.dart';
+
+enum _SplashStatus {
+  initializing,
+  checking,
+  permanentlyDenied,
+  denied,
+}
 
 /// Splash & Loading screen shown on app launch.
 ///
 /// Follows Single Responsibility Principle (SRP):
 /// 1. Displays app branding and loading status.
 /// 2. Automatically requests necessary SMS and Contacts permissions.
-/// 3. Navigates directly to [HomePage] upon permission approval.
+/// 3. Navigates directly to HomePage upon permission approval.
 /// 4. Provides recovery actions if permissions are denied.
 class SplashPage extends StatefulWidget {
   const SplashPage({
@@ -25,9 +32,14 @@ class SplashPage extends StatefulWidget {
 }
 
 class _SplashPageState extends State<SplashPage> {
-  String _statusMessage = 'در حال راه‌اندازی و بررسی مجوزها...';
-  bool _hasError = false;
-  bool _isPermanentlyDenied = false;
+  _SplashStatus _status = _SplashStatus.initializing;
+
+  bool get _hasError =>
+      _status == _SplashStatus.permanentlyDenied ||
+      _status == _SplashStatus.denied;
+
+  bool get _isPermanentlyDenied =>
+      _status == _SplashStatus.permanentlyDenied;
 
   @override
   void initState() {
@@ -38,11 +50,7 @@ class _SplashPageState extends State<SplashPage> {
   }
 
   Future<void> _initAndCheckPermissions() async {
-    setState(() {
-      _statusMessage = 'در حال بررسی دسترسی‌ها...';
-      _hasError = false;
-      _isPermanentlyDenied = false;
-    });
+    setState(() => _status = _SplashStatus.checking);
 
     // Slight delay for smooth visual transition
     await Future<void>.delayed(const Duration(milliseconds: 600));
@@ -55,25 +63,26 @@ class _SplashPageState extends State<SplashPage> {
       case AppPermissionStatus.granted:
         context.go(AppRouter.homePath);
       case AppPermissionStatus.permanentlyDenied:
-        setState(() {
-          _hasError = true;
-          _isPermanentlyDenied = true;
-          _statusMessage =
-              'دسترسی پیامک یا مخاطبین غیرفعال است.\nلطفاً از تنظیمات برنامه آن را فعال کنید.';
-        });
+        setState(() => _status = _SplashStatus.permanentlyDenied);
       case AppPermissionStatus.denied:
-        setState(() {
-          _hasError = true;
-          _isPermanentlyDenied = false;
-          _statusMessage =
-              'برای خواندن و دسته‌بندی پیامک‌ها، نیاز به تایید دسترسی است.';
-        });
+        setState(() => _status = _SplashStatus.denied);
     }
+  }
+
+  String _statusText(AppLocalizations l10n) {
+    return switch (_status) {
+      _SplashStatus.initializing => l10n.splashInitStatus,
+      _SplashStatus.checking => l10n.splashCheckingPermissions,
+      _SplashStatus.permanentlyDenied => l10n.splashPermPermanentlyDenied,
+      _SplashStatus.denied => l10n.splashPermDenied,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
+    final statusMessage = _statusText(l10n);
 
     return Scaffold(
       body: SafeArea(
@@ -111,7 +120,7 @@ class _SplashPageState extends State<SplashPage> {
 
                 // App Title
                 Text(
-                  AppConstants.appName,
+                  l10n.appName,
                   style: theme.textTheme.headlineMedium?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -120,7 +129,7 @@ class _SplashPageState extends State<SplashPage> {
 
                 // Subtitle
                 Text(
-                  'مدیریت و دسته‌بندی هوشمند و آفلاین پیامک‌ها',
+                  l10n.splashSubtitle,
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -138,7 +147,7 @@ class _SplashPageState extends State<SplashPage> {
                   ),
                   const SizedBox(height: 16),
                   Text(
-                    _statusMessage,
+                    statusMessage,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -152,7 +161,7 @@ class _SplashPageState extends State<SplashPage> {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    _statusMessage,
+                    statusMessage,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: theme.colorScheme.error,
                     ),
@@ -165,13 +174,13 @@ class _SplashPageState extends State<SplashPage> {
                         widget.permissionService.openAppSettingsScreen();
                       },
                       icon: const Icon(Icons.settings_outlined),
-                      label: const Text('باز کردن تنظیمات برنامه'),
+                      label: Text(l10n.openAppSettings),
                     )
                   else
                     FilledButton.icon(
                       onPressed: _initAndCheckPermissions,
                       icon: const Icon(Icons.refresh_rounded),
-                      label: const Text('تلاش مجدد و تایید دسترسی'),
+                      label: Text(l10n.retryGrantPermissions),
                     ),
                 ],
 
@@ -188,7 +197,7 @@ class _SplashPageState extends State<SplashPage> {
                     ),
                     const SizedBox(width: 6),
                     Text(
-                      '۱۰۰٪ آفلاین و محافظت از حریم خصوصی',
+                      l10n.offlinePrivacyGuarantee,
                       style: theme.textTheme.labelSmall?.copyWith(
                         color: theme.colorScheme.outline,
                       ),

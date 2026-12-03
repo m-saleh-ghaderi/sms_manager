@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import '../../../../core/utils/jalali_date.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/entities/message_entity.dart';
 
 /// Chat-style message bubble for a contact conversation.
@@ -18,13 +18,6 @@ class ChatMessageBubble extends StatelessWidget {
 
   final MessageEntity message;
   final String highlightQuery;
-
-  String _formatDateTime(DateTime dt) {
-    final jalali = JalaliDate.fromDateTime(dt).formatNumeric();
-    final hh = dt.hour.toString().padLeft(2, '0');
-    final mm = dt.minute.toString().padLeft(2, '0');
-    return '$jalali  $hh:$mm';
-  }
 
   TextSpan _buildHighlightedBody(ThemeData theme, Color textColor) {
     final baseStyle = theme.textTheme.bodyMedium?.copyWith(
@@ -70,6 +63,7 @@ class ChatMessageBubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isOutgoing = message.isOutgoing;
     final maxWidth = MediaQuery.sizeOf(context).width * 0.78;
 
@@ -113,9 +107,9 @@ class ChatMessageBubble extends StatelessWidget {
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
               ..showSnackBar(
-                const SnackBar(
-                  content: Text('متن پیام کپی شد'),
-                  duration: Duration(seconds: 2),
+                SnackBar(
+                  content: Text(l10n.messageCopied),
+                  duration: const Duration(seconds: 2),
                 ),
               );
           },
@@ -157,7 +151,7 @@ class ChatMessageBubble extends StatelessWidget {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            _formatDateTime(message.date),
+                            l10n.formatDateTimeNumeric(message.date),
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: metaColor,
                               fontSize: 10.5,
@@ -189,6 +183,7 @@ class _SimCornerBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isSimOne = simSlot == 1;
     final bgColor = isSimOne
         ? theme.colorScheme.primary.withValues(alpha: isOutgoing ? 0.16 : 0.12)
@@ -197,7 +192,7 @@ class _SimCornerBadge extends StatelessWidget {
         isSimOne ? theme.colorScheme.primary : theme.colorScheme.tertiary;
 
     return Directionality(
-      textDirection: TextDirection.rtl,
+      textDirection: l10n.isPersian ? TextDirection.rtl : TextDirection.ltr,
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
@@ -210,7 +205,7 @@ class _SimCornerBadge extends StatelessWidget {
             Icon(Icons.sim_card_outlined, size: 11, color: fgColor),
             const SizedBox(width: 3),
             Text(
-              'سیم $simSlot',
+              l10n.simBadge(simSlot),
               style: theme.textTheme.labelSmall?.copyWith(
                 color: fgColor,
                 fontWeight: FontWeight.bold,

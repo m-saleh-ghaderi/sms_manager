@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../domain/entities/category_info.dart';
 
 /// Individual category card showing icon, name, message count, and unread badge.
@@ -19,6 +20,7 @@ class CategoryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
 
     return Card(
       clipBehavior: Clip.antiAlias,
@@ -54,7 +56,7 @@ class CategoryCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
-                        '${category.unreadCount}',
+                        l10n.digits(category.unreadCount),
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: theme.colorScheme.onPrimary,
                           fontWeight: FontWeight.bold,
@@ -66,7 +68,7 @@ class CategoryCard extends StatelessWidget {
               const Spacer(),
               // Category name
               Text(
-                category.name,
+                l10n.categoryName(category.id, fallbackFa: category.name),
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.w600,
                 ),
@@ -76,7 +78,7 @@ class CategoryCard extends StatelessWidget {
               const SizedBox(height: 2),
               // Message count
               Text(
-                '${category.messageCount} پیام',
+                l10n.messageCountLabel(category.messageCount),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

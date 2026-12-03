@@ -1,5 +1,7 @@
 import 'package:intl/intl.dart';
 
+import 'digit_formatter.dart';
+
 /// Display unit for Iranian bank amounts (stored internally as Rials).
 enum CurrencyUnit {
   toman,
@@ -15,41 +17,56 @@ abstract final class CurrencyFormatter {
     return unit == CurrencyUnit.toman ? amountRial ~/ 10 : amountRial;
   }
 
-  /// Unit label in Persian.
-  static String unitLabel(CurrencyUnit unit) {
+  /// Localized unit label (`تومان` / `ریال` in Persian, `Toman` / `Rial` in English).
+  static String unitLabel(CurrencyUnit unit, {bool isPersian = true}) {
+    if (!isPersian) {
+      return unit == CurrencyUnit.toman ? 'Toman' : 'Rial';
+    }
     return unit == CurrencyUnit.toman ? 'تومان' : 'ریال';
   }
 
-  /// Formats [amountRial] with thousand separators and optional Persian unit suffix.
+  /// Formats [amountRial] with thousand separators, optional localized unit suffix,
+  /// and localized digits (Persian `۰-۹` when [isPersian] is true).
   static String format(
     int amountRial,
     CurrencyUnit unit, {
     bool includeUnit = true,
+    bool isPersian = true,
   }) {
     final value = convertFromRial(amountRial.abs(), unit);
-    final formatted = _decimalFormat.format(value);
+    final rawNumber = _decimalFormat.format(value);
+    final formatted = localizeDigits(rawNumber, isPersian: isPersian);
     final sign = amountRial < 0 ? '-' : '';
     if (!includeUnit) return '$sign$formatted';
-    return '$sign$formatted ${unitLabel(unit)}';
+    return '$sign$formatted ${unitLabel(unit, isPersian: isPersian)}';
   }
 
-  /// Compact axis/chart label (e.g. `۲.۵ م` or `۴۵۰ ه`).
-  static String formatCompact(int amountRial, CurrencyUnit unit) {
+  /// Compact axis/chart label (e.g. `۲.۵ م` / `2.5M` or `۴۵۰ ه` / `450K`).
+  static String formatCompact(
+    int amountRial,
+    CurrencyUnit unit, {
+    bool isPersian = true,
+  }) {
     final value = convertFromRial(amountRial.abs(), unit);
-    if (value == 0) return '0';
-    if (value >= 1000000000) {
-      return '${(value / 1000000000).toStringAsFixed(1)} م.د';
-    }
-    if (value >= 1000000) {
+    final String raw;
+    if (value == 0) {
+      raw = '0';
+    } else if (value >= 1000000000) {
+      final b = (value / 1000000000).toStringAsFixed(1);
+      raw = isPersian ? '$b م.د' : '${b}B';
+    } else if (value >= 1000000) {
       final millions = value / 1000000;
-      final text = millions >= 10
-          ? millions.toStringAsFixed(0)
-          : millions.toStringAsFixed(1);
-      return '${text.replaceAll(RegExp(r'\.0$'), '')} م';
+      final text = (millions >= 10
+              ? millions.toStringAsFixed(0)
+              : millions.toStringAsFixed(1))
+          .replaceAll(RegExp(r'\.0$'), '');
+      raw = isPersian ? '$text م' : '${text}M';
+    } else if (value >= 1000) {
+      final k = (value / 1000).round();
+      raw = isPersian ? '$k ه' : '${k}K';
+    } else {
+      raw = '$value';
     }
-    if (value >= 1000) {
-      return '${(value / 1000).round()} ه';
-    }
-    return '$value';
+    return localizeDigits(raw, isPersian: isPersian);
   }
 }

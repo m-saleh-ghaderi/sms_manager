@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/debug_discount_sms_seeder.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../data/sync/message_sync_service.dart';
@@ -95,7 +96,7 @@ class _CategoryPageState extends State<CategoryPage> {
     if (!expired && !info.hasExpiry) return null;
     return DiscountExpiryBadge(
       isExpired: expired,
-      formattedExpiryDate: info.jalaliExpiry?.formatNumeric(),
+      jalaliExpiry: info.jalaliExpiry,
     );
   }
 
@@ -104,53 +105,53 @@ class _CategoryPageState extends State<CategoryPage> {
     if (action == 'seed') {
       final count = await seeder.seedSampleDiscountData(now: _now);
       if (!mounted) return;
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$count پیامک تخفیف آزمایشی اضافه شد')),
+        SnackBar(content: Text(l10n.discountDebugSeeded(count))),
       );
     } else if (action == 'clear') {
       final deleted = await seeder.clearDemoData();
       if (!mounted) return;
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$deleted پیامک تخفیف آزمایشی حذف شد')),
+        SnackBar(content: Text(l10n.discountDebugCleared(deleted))),
       );
     }
   }
 
-  String _emptyTitleFor(CategoryInfo category, String? effectiveBank) {
+  String _emptyTitleFor(
+    AppLocalizations l10n,
+    String categoryDisplayName,
+    String? effectiveBank,
+  ) {
     if (effectiveBank != null) {
-      return 'پیامی از $effectiveBank یافت نشد';
+      return l10n.noBankMessagesFound(l10n.bankName(effectiveBank));
     }
     if (widget.categoryId == 'discount') {
       return switch (_discountFilter) {
-        DiscountFilter.active => 'تخفیف فعالی پیدا نشد',
-        DiscountFilter.expired => 'تخفیف منقضی‌شده‌ای نیست',
-        DiscountFilter.all => 'پیامی در «${category.name}» نیست',
+        DiscountFilter.active => l10n.discountActiveEmptyTitle,
+        DiscountFilter.expired => l10n.discountExpiredEmptyTitle,
+        DiscountFilter.all => l10n.categoryEmptyTitle(categoryDisplayName),
       };
     }
-    return 'پیامی در «${category.name}» نیست';
+    return l10n.categoryEmptyTitle(categoryDisplayName);
   }
 
-  String _emptyMessageForCategory(String id) {
+  String _emptyMessageForCategory(AppLocalizations l10n, String id) {
     if (id == 'discount') {
       return switch (_discountFilter) {
-        DiscountFilter.active =>
-          'همه تخفیف‌های دارای تاریخ انقضا منقضی شده‌اند.',
-        DiscountFilter.expired =>
-          'هیچ تخفیف تاریخ‌گذشته‌ای در این بخش ثبت نشده است.',
-        DiscountFilter.all => 'هنوز پیامی در این دسته‌بندی ثبت نشده است.',
+        DiscountFilter.active => l10n.discountActiveEmptySubtitle,
+        DiscountFilter.expired => l10n.discountExpiredEmptySubtitle,
+        DiscountFilter.all => l10n.categoryEmptySubtitle(id),
       };
     }
-    return switch (id) {
-      'starred' => 'هنوز پیامی را نشان‌دار نکرده‌اید.',
-      'contacts' => 'هنوز پیامی از مخاطبین در دیتابیس ثبت نشده است.',
-      'unknown' => 'هیچ پیام ناشناسی در دیتابیس ثبت نشده است.',
-      _ => 'هنوز پیامی در این دسته‌بندی ثبت نشده است.',
-    };
+    return l10n.categoryEmptySubtitle(id);
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final isBankCategory = widget.categoryId == 'bank';
     final isDiscountCategory = widget.categoryId == 'discount';
 
@@ -158,18 +159,20 @@ class _CategoryPageState extends State<CategoryPage> {
       (c) => c.id == widget.categoryId,
       orElse: () => CategoryInfo(
         id: widget.categoryId,
-        name: 'دسته ${widget.categoryId}',
+        name: l10n.categoryName(widget.categoryId),
         icon: Icons.folder_rounded,
         color: theme.colorScheme.primary,
       ),
     );
+    final categoryTitle =
+        l10n.categoryName(category.id, fallbackFa: category.name);
 
     Widget buildPanel({List<String>? banks, String? effectiveBank}) {
       return MessageListPanel(
         repository: _repository,
         initialSimFilter: widget.initialSimFilter,
-        emptyTitle: _emptyTitleFor(category, effectiveBank),
-        emptySubtitle: _emptyMessageForCategory(widget.categoryId),
+        emptyTitle: _emptyTitleFor(l10n, categoryTitle, effectiveBank),
+        emptySubtitle: _emptyMessageForCategory(l10n, widget.categoryId),
         onSimChanged: (sim) => setState(() => _simFilter = sim),
         extraFilterBar: isBankCategory && banks != null && banks.isNotEmpty
             ? Padding(
@@ -241,27 +244,27 @@ class _CategoryPageState extends State<CategoryPage> {
               child: Icon(category.icon, size: 16, color: category.color),
             ),
             const SizedBox(width: 8),
-            Text(category.name),
+            Text(categoryTitle),
           ],
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_forward), // RTL back arrow
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
         ),
         actions: [
           if (kDebugMode && isDiscountCategory)
             PopupMenuButton<String>(
               icon: const Icon(Icons.science_outlined),
-              tooltip: 'پیامک‌های تخفیف آزمایشی',
+              tooltip: l10n.discountDebugTooltip,
               onSelected: _handleDiscountDebugAction,
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'seed',
-                  child: Text('تولید ۱۰ پیامک تخفیف نمونه'),
+                  child: Text(l10n.discountDebugSeed),
                 ),
                 PopupMenuItem(
                   value: 'clear',
-                  child: Text('حذف پیامک‌های آزمایشی تخفیف'),
+                  child: Text(l10n.discountDebugClear),
                 ),
               ],
             ),

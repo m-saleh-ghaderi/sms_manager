@@ -200,13 +200,13 @@ void main() {
       await tester.pumpAndSettle();
 
       // Filter chips show live counts: 3 total, 2 active (1 dated + 1 undated), 1 expired.
-      expect(find.text('همه (3)'), findsOneWidget);
-      expect(find.text('فعال (2)'), findsOneWidget);
-      expect(find.text('منقضی شده (1)'), findsOneWidget);
+      expect(find.text('همه (۳)'), findsOneWidget);
+      expect(find.text('فعال (۲)'), findsOneWidget);
+      expect(find.text('منقضی شده (۱)'), findsOneWidget);
 
       // Expired tile is dimmed with badge; active dated tile shows valid-until badge.
-      expect(find.text('منقضی شده • 1405/09/01'), findsOneWidget);
-      expect(find.text('معتبر تا 1405/09/15'), findsOneWidget);
+      expect(find.text('منقضی شده • ۱۴۰۵/۰۹/۰۱'), findsOneWidget);
+      expect(find.text('معتبر تا ۱۴۰۵/۰۹/۱۵'), findsOneWidget);
 
       final tilesAll = tester.widgetList<MessageTile>(find.byType(MessageTile)).toList();
       expect(tilesAll.length, 3);
@@ -215,14 +215,14 @@ void main() {
       expect(tilesAll.firstWhere((t) => t.message.smsId == 3).isDimmed, isFalse);
 
       // Switch to Expired filter.
-      await tester.tap(find.text('منقضی شده (1)'));
+      await tester.tap(find.text('منقضی شده (۱)'));
       await tester.pumpAndSettle();
       expect(find.byType(MessageTile), findsOneWidget);
       expect(find.text('Digikala'), findsOneWidget);
       expect(find.text('SnappFood'), findsNothing);
 
       // Switch to Active filter.
-      await tester.tap(find.text('فعال (2)'));
+      await tester.tap(find.text('فعال (۲)'));
       await tester.pumpAndSettle();
       expect(find.byType(MessageTile), findsNWidgets(2));
       expect(find.text('SnappFood'), findsOneWidget);

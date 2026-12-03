@@ -7,6 +7,7 @@ import '../../data/sources/sms_source.dart';
 import '../../data/sync/incoming_sms_handler.dart';
 import '../../data/sync/message_sync_service.dart';
 import '../../domain/repositories/message_repository.dart';
+import '../localization/locale_controller.dart';
 import '../services/category_order_service.dart';
 import '../theme/theme_controller.dart';
 
@@ -24,6 +25,7 @@ class AppDependencies {
     required this.syncService,
     required this.incomingSmsHandler,
     required this.themeController,
+    required this.localeController,
     required this.categoryOrderService,
   });
 
@@ -39,6 +41,7 @@ class AppDependencies {
     final deps = instance;
     await Future.wait([
       deps.themeController.load(),
+      deps.localeController.load(),
       deps.categoryOrderService.load(),
     ]);
     return deps;
@@ -60,6 +63,7 @@ class AppDependencies {
       syncService: syncService,
     );
     final themeController = ThemeController();
+    final localeController = LocaleController();
     final categoryOrderService = CategoryOrderService();
 
     return AppDependencies._(
@@ -71,6 +75,7 @@ class AppDependencies {
       syncService: syncService,
       incomingSmsHandler: incomingSmsHandler,
       themeController: themeController,
+      localeController: localeController,
       categoryOrderService: categoryOrderService,
     );
   }
@@ -83,5 +88,6 @@ class AppDependencies {
   final MessageSyncService syncService;
   final IncomingSmsHandler incomingSmsHandler;
   final ThemeController themeController;
+  final LocaleController localeController;
   final CategoryOrderService categoryOrderService;
 }

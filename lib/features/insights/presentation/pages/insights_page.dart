@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/utils/currency_formatter.dart';
 import '../../../../core/utils/debug_bank_sms_seeder.dart';
@@ -90,13 +91,13 @@ class _InsightsPageState extends State<InsightsPage> {
       final count = await seeder.seedSampleBankData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$count تراکنش آزمایشی از ۱۰ بانک در ۱۲ ماه اضافه شد')),
+        SnackBar(content: Text(context.l10n.bankDebugSeeded(count))),
       );
     } else if (action == 'clear') {
       final deleted = await seeder.clearDemoData();
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$deleted تراکنش آزمایشی حذف شد')),
+        SnackBar(content: Text(context.l10n.bankDebugCleared(deleted))),
       );
     }
   }
@@ -112,37 +113,39 @@ class _InsightsPageState extends State<InsightsPage> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('تراکنش‌ها و آمار مالی'),
+        title: Text(context.l10n.insightsTitle),
         actions: [
           if (kDebugMode)
             PopupMenuButton<String>(
               icon: const Icon(Icons.science_outlined),
-              tooltip: 'داده‌های آزمایشی بانک‌ها',
+              tooltip: context.l10n.bankDebugTooltip,
               onSelected: _handleDebugSeedAction,
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'seed',
-                  child: Text('تولید ۵۰ تراکنش نمونه (۱۰ بانک / ۱۲ ماه)'),
+                  child: Text(context.l10n.bankDebugSeed),
                 ),
                 PopupMenuItem(
                   value: 'clear',
-                  child: Text('حذف تراکنش‌های آزمایشی'),
+                  child: Text(context.l10n.bankDebugClear),
                 ),
               ],
             ),
           PopupMenuButton<int?>(
             icon: Badge(
               isLabelVisible: _selectedSim != null,
-              label: Text('$_selectedSim'),
+              label: Text(
+                _selectedSim == null ? '' : context.l10n.digits(_selectedSim!),
+              ),
               child: const Icon(Icons.sim_card_outlined),
             ),
-            tooltip: 'فیلتر سیم‌کارت',
+            tooltip: context.l10n.simFilterTooltip,
             initialValue: _selectedSim,
             onSelected: (sim) => setState(() => _selectedSim = sim),
-            itemBuilder: (context) => const [
-              PopupMenuItem(value: null, child: Text('هر دو سیم‌کارت')),
-              PopupMenuItem(value: 1, child: Text('سیم‌کارت ۱')),
-              PopupMenuItem(value: 2, child: Text('سیم‌کارت ۲')),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: null, child: Text(context.l10n.allSims)),
+              PopupMenuItem(value: 1, child: Text(context.l10n.simCard(1))),
+              PopupMenuItem(value: 2, child: Text(context.l10n.simCard(2))),
             ],
           ),
         ],
@@ -216,7 +219,7 @@ class _InsightsPageState extends State<InsightsPage> {
                             final filter = InsightsTimeFilter.values[index];
                             final selected = _timeFilter == filter;
                             return ChoiceChip(
-                              label: Text(filter.label),
+                              label: Text(context.l10n.timeFilterLabel(filter)),
                               selected: selected,
                               avatar: filter == InsightsTimeFilter.custom
                                   ? const Icon(Icons.date_range_rounded, size: 16)
@@ -233,14 +236,17 @@ class _InsightsPageState extends State<InsightsPage> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text(
-                            'بازه: ${dateRange.startJalali.formatNumeric()} تا ${dateRange.endJalali.formatNumeric()}',
+                            context.l10n.dateRangeSummary(
+                              dateRange.startJalali,
+                              dateRange.endJalali,
+                            ),
                             style: theme.textTheme.bodySmall?.copyWith(
                               color: theme.colorScheme.onSurfaceVariant,
                             ),
                           ),
                           if (_selectedSim != null)
                             Text(
-                              'فیلتر: سیم‌کارت $_selectedSim',
+                              context.l10n.simFilterBanner(_selectedSim!),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.primary,
                                 fontWeight: FontWeight.bold,
@@ -281,10 +287,16 @@ class _InsightsPageState extends State<InsightsPage> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text(
-                            'تراکنش‌های بانکی (${filteredTransactions.length})',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
+                          Expanded(
+                            child: Text(
+                              context.l10n.bankTransactionsHeader(
+                                filteredTransactions.length,
+                              ),
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           Row(
@@ -292,11 +304,13 @@ class _InsightsPageState extends State<InsightsPage> {
                             children: InsightsTxFilter.values.map((filter) {
                               final selected = _txFilter == filter;
                               return Padding(
-                                padding: const EdgeInsets.only(right: 6),
+                                padding: const EdgeInsetsDirectional.only(
+                                  start: 6,
+                                ),
                                 child: FilterChip(
                                   visualDensity: VisualDensity.compact,
                                   label: Text(
-                                    filter.label,
+                                    context.l10n.txFilterLabel(filter),
                                     style: const TextStyle(fontSize: 12),
                                   ),
                                   selected: selected,
@@ -328,8 +342,10 @@ class _InsightsPageState extends State<InsightsPage> {
                                 const SizedBox(height: 10),
                                 Text(
                                   effectiveBank != null
-                                      ? 'تراکنشی برای $effectiveBank در این بازه یافت نشد'
-                                      : 'پیامک بانکی در این بازه یافت نشد',
+                                      ? context.l10n.noBankTxInRangeForBank(
+                                          context.l10n.bankName(effectiveBank),
+                                        )
+                                      : context.l10n.noBankTxInRange,
                                   style: theme.textTheme.titleSmall?.copyWith(
                                     fontWeight: FontWeight.bold,
                                   ),
@@ -337,7 +353,7 @@ class _InsightsPageState extends State<InsightsPage> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  'فیلتر بانک یا بازه زمانی را تغییر دهید.',
+                                  context.l10n.changeBankOrRangeHint,
                                   textAlign: TextAlign.center,
                                   style: theme.textTheme.bodySmall?.copyWith(
                                     color: theme.colorScheme.onSurfaceVariant,
@@ -385,11 +401,12 @@ class _SummaryOverviewCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final netColor = summary.netRial >= 0 ? AppColors.contacts : AppColors.otp;
     final netPrefix = summary.netRial > 0 ? '\u200E+' : '';
     final formattedNet = summary.netRial < 0
-        ? '\u200E-${CurrencyFormatter.format(summary.netRial.abs(), unit)}'
-        : '$netPrefix${CurrencyFormatter.format(summary.netRial, unit)}';
+        ? '\u200E-${l10n.formatCurrency(summary.netRial.abs(), unit)}'
+        : '$netPrefix${l10n.formatCurrency(summary.netRial, unit)}';
 
     return Card(
       color: theme.colorScheme.primaryContainer,
@@ -400,8 +417,8 @@ class _SummaryOverviewCard extends StatelessWidget {
           children: [
             Text(
               selectedBank != null
-                  ? 'گردش مالی • $selectedBank'
-                  : 'خلاصه گردش مالی',
+                  ? l10n.summaryCardTitleForBank(l10n.bankName(selectedBank!))
+                  : l10n.summaryCardTitle,
               style: theme.textTheme.titleMedium?.copyWith(
                 color: theme.colorScheme.onPrimaryContainer,
                 fontWeight: FontWeight.bold,
@@ -412,9 +429,8 @@ class _SummaryOverviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _StatTile(
-                    title: 'مجموع واریز',
-                    amount:
-                        CurrencyFormatter.format(summary.totalCreditRial, unit),
+                    title: l10n.totalDeposits,
+                    amount: l10n.formatCurrency(summary.totalCreditRial, unit),
                     color: AppColors.contacts,
                     icon: Icons.arrow_downward_rounded,
                   ),
@@ -422,9 +438,8 @@ class _SummaryOverviewCard extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: _StatTile(
-                    title: 'مجموع برداشت',
-                    amount:
-                        CurrencyFormatter.format(summary.totalDebitRial, unit),
+                    title: l10n.totalWithdrawals,
+                    amount: l10n.formatCurrency(summary.totalDebitRial, unit),
                     color: AppColors.otp,
                     icon: Icons.arrow_upward_rounded,
                   ),
@@ -442,13 +457,16 @@ class _SummaryOverviewCard extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
-                    'تراز خالص (${summary.transactionCount} تراکنش مبلغ‌دار)',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
+                  Expanded(
+                    child: Text(
+                      l10n.netBalanceWithCount(summary.transactionCount),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurface,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
                   ),
+                  const SizedBox(width: 8),
                   Text(
                     formattedNet,
                     style: theme.textTheme.bodyMedium?.copyWith(

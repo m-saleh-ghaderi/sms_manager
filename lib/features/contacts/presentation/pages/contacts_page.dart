@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/utils/debug_contacts_sms_seeder.dart';
 import '../../../../data/sources/contacts_source.dart';
@@ -12,7 +13,6 @@ import '../../../../domain/entities/contact_conversation.dart';
 import '../../../../domain/entities/message_entity.dart';
 import '../../../../domain/repositories/message_repository.dart';
 import '../../../../domain/usecases/build_contact_conversations.dart';
-import '../../../inbox/presentation/widgets/message_detail_sheet.dart';
 import '../widgets/contact_conversation_tile.dart';
 
 /// Displays contact SMS conversations grouped by contact/phone number.
@@ -115,8 +115,8 @@ class _ContactsPageState extends State<ContactsPage> {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(
-            content: Text(pinLimitReachedMessage),
+          SnackBar(
+            content: Text(context.l10n.pinLimitReached),
           ),
         );
     }
@@ -127,14 +127,16 @@ class _ContactsPageState extends State<ContactsPage> {
     if (action == 'seed') {
       final count = await seeder.seedSampleContactChats();
       if (!mounted) return;
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$count پیامک گفتگوی آزمایشی اضافه شد')),
+        SnackBar(content: Text(l10n.contactsDebugSeeded(count))),
       );
     } else if (action == 'clear') {
       final deleted = await seeder.clearDemoData();
       if (!mounted) return;
+      final l10n = context.l10n;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$deleted پیامک آزمایشی مخاطبین حذف شد')),
+        SnackBar(content: Text(l10n.contactsDebugCleared(deleted))),
       );
     }
   }
@@ -142,6 +144,7 @@ class _ContactsPageState extends State<ContactsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final contactsMeta = AppConstants.mockCategories.firstWhere(
       (c) => c.id == 'contacts',
     );
@@ -161,27 +164,27 @@ class _ContactsPageState extends State<ContactsPage> {
               ),
             ),
             const SizedBox(width: 8),
-            Text(contactsMeta.name),
+            Text(l10n.categoryName(contactsMeta.id, fallbackFa: contactsMeta.name)),
           ],
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_forward),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
         ),
         actions: [
           if (kDebugMode)
             PopupMenuButton<String>(
               icon: const Icon(Icons.science_outlined),
-              tooltip: 'گفتگوهای آزمایشی مخاطبین',
+              tooltip: l10n.contactsDebugTooltip,
               onSelected: _handleDebugAction,
-              itemBuilder: (context) => const [
+              itemBuilder: (context) => [
                 PopupMenuItem(
                   value: 'seed',
-                  child: Text('تولید ۴ گفتگوی آزمایشی مخاطبین'),
+                  child: Text(l10n.contactsDebugSeed),
                 ),
                 PopupMenuItem(
                   value: 'clear',
-                  child: Text('حذف گفتگوهای آزمایشی مخاطبین'),
+                  child: Text(l10n.contactsDebugClear),
                 ),
               ],
             ),
@@ -193,7 +196,7 @@ class _ContactsPageState extends State<ContactsPage> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.refresh_rounded),
-            tooltip: 'همگام‌سازی پیام‌ها',
+            tooltip: l10n.syncMessagesTooltip,
             onPressed: _isSyncing ? null : _syncConversations,
           ),
         ],
@@ -216,7 +219,7 @@ class _ContactsPageState extends State<ContactsPage> {
                 child: TextField(
                   controller: _searchController,
                   decoration: InputDecoration(
-                    hintText: 'جستجو در نام مخاطب، شماره یا متن پیام...',
+                    hintText: l10n.contactsSearchHint,
                     prefixIcon: const Icon(Icons.search, size: 20),
                     suffixIcon: _searchQuery.isNotEmpty
                         ? IconButton(
@@ -250,27 +253,27 @@ class _ContactsPageState extends State<ContactsPage> {
                 child: Row(
                   children: [
                     FilterChip(
-                      label: const Text('همه پیام‌ها'),
+                      label: Text(l10n.allMessagesChip),
                       selected: _simFilter == null,
                       onSelected: (_) => setState(() => _simFilter = null),
                     ),
                     const SizedBox(width: 8),
                     FilterChip(
                       avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                      label: const Text('سیم‌کارت ۱'),
+                      label: Text(l10n.simCard(1)),
                       selected: _simFilter == 1,
                       onSelected: (_) => setState(() => _simFilter = 1),
                     ),
                     const SizedBox(width: 8),
                     FilterChip(
                       avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                      label: const Text('سیم‌کارت ۲'),
+                      label: Text(l10n.simCard(2)),
                       selected: _simFilter == 2,
                       onSelected: (_) => setState(() => _simFilter = 2),
                     ),
                     const SizedBox(width: 12),
                     Text(
-                      '${conversations.length} گفتگو',
+                      l10n.conversationCountLabel(conversations.length),
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                         fontWeight: FontWeight.bold,
@@ -283,7 +286,7 @@ class _ContactsPageState extends State<ContactsPage> {
               const Divider(height: 1),
 
               Expanded(
-                child: _buildListState(theme, snapshot, conversations),
+                child: _buildListState(theme, l10n, snapshot, conversations),
               ),
             ],
           );
@@ -294,6 +297,7 @@ class _ContactsPageState extends State<ContactsPage> {
 
   Widget _buildListState(
     ThemeData theme,
+    AppLocalizations l10n,
     AsyncSnapshot<List<MessageEntity>> snapshot,
     List<ContactConversation> conversations,
   ) {
@@ -307,7 +311,7 @@ class _ContactsPageState extends State<ContactsPage> {
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Text(
-            'خطا در بارگذاری گفتگوها: ${snapshot.error}',
+            l10n.contactsLoadError(snapshot.error!),
             style: TextStyle(color: theme.colorScheme.error),
             textAlign: TextAlign.center,
           ),
@@ -330,8 +334,8 @@ class _ContactsPageState extends State<ContactsPage> {
               const SizedBox(height: 14),
               Text(
                 _searchQuery.isNotEmpty
-                    ? 'گفتگویی پیدا نشد'
-                    : 'هنوز گفتگویی با مخاطبین ثبت نشده است',
+                    ? l10n.contactsEmptySearchTitle
+                    : l10n.contactsEmptyTitle,
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -340,8 +344,8 @@ class _ContactsPageState extends State<ContactsPage> {
               const SizedBox(height: 6),
               Text(
                 _searchQuery.isNotEmpty
-                    ? 'عبارت دیگری را جستجو کنید.'
-                    : 'پیام‌های ارسالی و دریافتی مخاطبین دفترچه تلفن در اینجا نمایش داده می‌شوند.',
+                    ? l10n.contactsEmptySearchSubtitle
+                    : l10n.contactsEmptySubtitle,
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),

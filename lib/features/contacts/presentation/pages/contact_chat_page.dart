@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/app_dependencies.dart';
+import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/utils/jalali_date.dart';
 import '../../../../data/sources/sms_source.dart';
 import '../../../../domain/entities/message_entity.dart';
@@ -93,7 +94,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final opened = await _smsSource.dialNumber(_dialableAddress);
     if (!opened && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('امکان باز کردن شماره‌گیر وجود ندارد')),
+        SnackBar(content: Text(context.l10n.dialerUnavailable)),
       );
     }
   }
@@ -102,43 +103,46 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final selected = await showModalBottomSheet<int?>(
       context: context,
       useRootNavigator: true,
-      builder: (sheetCtx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(height: 12),
-            Text(
-              'فیلتر بر اساس سیم‌کارت',
-              style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            ListTile(
-              leading: const Icon(Icons.all_inclusive_rounded),
-              title: const Text('همه سیم‌کارت‌ها'),
-              trailing:
-                  _simFilter == null ? const Icon(Icons.check_rounded) : null,
-              onTap: () => Navigator.of(sheetCtx).pop(0),
-            ),
-            ListTile(
-              leading: const Icon(Icons.sim_card_outlined),
-              title: const Text('فقط سیم‌کارت ۱'),
-              trailing:
-                  _simFilter == 1 ? const Icon(Icons.check_rounded) : null,
-              onTap: () => Navigator.of(sheetCtx).pop(1),
-            ),
-            ListTile(
-              leading: const Icon(Icons.sim_card_outlined),
-              title: const Text('فقط سیم‌کارت ۲'),
-              trailing:
-                  _simFilter == 2 ? const Icon(Icons.check_rounded) : null,
-              onTap: () => Navigator.of(sheetCtx).pop(2),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
+      builder: (sheetCtx) {
+        final l10n = sheetCtx.l10n;
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Text(
+                l10n.simFilterSheetTitle,
+                style: Theme.of(sheetCtx).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              const SizedBox(height: 8),
+              ListTile(
+                leading: const Icon(Icons.all_inclusive_rounded),
+                title: Text(l10n.simFilterAll),
+                trailing:
+                    _simFilter == null ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(sheetCtx).pop(0),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sim_card_outlined),
+                title: Text(l10n.simFilterOnly(1)),
+                trailing:
+                    _simFilter == 1 ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(sheetCtx).pop(1),
+              ),
+              ListTile(
+                leading: const Icon(Icons.sim_card_outlined),
+                title: Text(l10n.simFilterOnly(2)),
+                trailing:
+                    _simFilter == 2 ? const Icon(Icons.check_rounded) : null,
+                onTap: () => Navigator.of(sheetCtx).pop(2),
+              ),
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
     );
 
     if (selected == null || !mounted) return;
@@ -158,12 +162,6 @@ class _ContactChatPageState extends State<ContactChatPage> {
     final sentCount = allMessages.where((m) => m.isOutgoing).length;
     final sim1Count = allMessages.where((m) => m.simSlot == 1).length;
     final sim2Count = allMessages.where((m) => m.simSlot == 2).length;
-    final firstDate = allMessages.isNotEmpty
-        ? JalaliDate.fromDateTime(allMessages.first.date).formatNumeric()
-        : '-';
-    final lastDate = allMessages.isNotEmpty
-        ? JalaliDate.fromDateTime(allMessages.last.date).formatNumeric()
-        : '-';
 
     await showModalBottomSheet<void>(
       context: context,
@@ -174,6 +172,13 @@ class _ContactChatPageState extends State<ContactChatPage> {
       ),
       builder: (sheetCtx) {
         final theme = Theme.of(sheetCtx);
+        final l10n = sheetCtx.l10n;
+        final firstDate = allMessages.isNotEmpty
+            ? l10n.formatJalali(JalaliDate.fromDateTime(allMessages.first.date))
+            : '-';
+        final lastDate = allMessages.isNotEmpty
+            ? l10n.formatJalali(JalaliDate.fromDateTime(allMessages.last.date))
+            : '-';
         return SafeArea(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
@@ -227,7 +232,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                       ),
                     ),
                     IconButton(
-                      tooltip: 'کپی شماره',
+                      tooltip: l10n.copyNumberTooltip,
                       icon: const Icon(Icons.copy_rounded, size: 20),
                       onPressed: () async {
                         await Clipboard.setData(
@@ -237,7 +242,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                         Navigator.of(sheetCtx).pop();
                         if (!mounted) return;
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('شماره مخاطب کپی شد')),
+                          SnackBar(content: Text(l10n.numberCopied)),
                         );
                       },
                     ),
@@ -246,28 +251,28 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 const Divider(height: 24),
                 _DetailStatRow(
                   icon: Icons.forum_outlined,
-                  label: 'کل پیام‌های گفتگو',
-                  value: '${allMessages.length} پیام',
+                  label: l10n.totalChatMessages,
+                  value: l10n.messageCountLabel(allMessages.length),
                 ),
                 _DetailStatRow(
                   icon: Icons.call_received_rounded,
-                  label: 'پیام‌های دریافتی',
-                  value: '$receivedCount پیام',
+                  label: l10n.receivedMessagesCount,
+                  value: l10n.messageCountLabel(receivedCount),
                 ),
                 _DetailStatRow(
                   icon: Icons.call_made_rounded,
-                  label: 'پیام‌های ارسالی',
-                  value: '$sentCount پیام',
+                  label: l10n.sentMessagesCount,
+                  value: l10n.messageCountLabel(sentCount),
                 ),
                 _DetailStatRow(
                   icon: Icons.sim_card_outlined,
-                  label: 'سیم‌کارت ۱ / سیم‌کارت ۲',
-                  value: '$sim1Count / $sim2Count',
+                  label: l10n.simSplitLabel,
+                  value: l10n.digits('$sim1Count / $sim2Count'),
                 ),
                 _DetailStatRow(
                   icon: Icons.calendar_today_outlined,
-                  label: 'اولین تا آخرین پیام',
-                  value: '$firstDate  تا  $lastDate',
+                  label: l10n.firstToLastMessage,
+                  value: l10n.dateRangeBetween(firstDate, lastDate),
                 ),
                 const SizedBox(height: 16),
                 SizedBox(
@@ -278,7 +283,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                       _dialContact();
                     },
                     icon: const Icon(Icons.call_rounded),
-                    label: const Text('تماس با مخاطب'),
+                    label: Text(l10n.callContact),
                   ),
                 ),
               ],
@@ -312,26 +317,27 @@ class _ContactChatPageState extends State<ContactChatPage> {
   static bool _isSameCalendarDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
 
-  String _formatDayDivider(DateTime dt) {
+  String _formatDayDivider(AppLocalizations l10n, DateTime dt) {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     final msgDay = DateTime(dt.year, dt.month, dt.day);
     final diff = today.difference(msgDay).inDays;
 
-    if (diff == 0) return 'امروز';
-    if (diff == 1) return 'دیروز';
-    return JalaliDate.fromDateTime(dt).formatWithMonthName();
+    if (diff == 0) return l10n.today;
+    if (diff == 1) return l10n.yesterday;
+    return l10n.formatMonthDay(JalaliDate.fromDateTime(dt));
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final l10n = context.l10n;
     final showSubtitle = _resolvedTitle != _dialableAddress;
 
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          icon: const Icon(Icons.arrow_forward),
+          icon: const Icon(Icons.arrow_back),
           onPressed: () => context.pop(),
         ),
         titleSpacing: 0,
@@ -362,7 +368,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
         actions: [
           PopupMenuButton<_ChatMenuAction>(
             icon: const Icon(Icons.more_vert),
-            tooltip: 'تنظیمات گفتگو',
+            tooltip: l10n.chatMenuTooltip,
             onSelected: _onMenuSelected,
             itemBuilder: (context) => [
               PopupMenuItem(
@@ -371,37 +377,37 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   children: [
                     const Icon(Icons.search_rounded, size: 20),
                     const SizedBox(width: 10),
-                    Text(_showSearchBar ? 'بستن جستجو' : 'جستجو در چت'),
+                    Text(_showSearchBar ? l10n.chatCloseSearch : l10n.chatSearch),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: _ChatMenuAction.details,
                 child: Row(
                   children: [
-                    Icon(Icons.info_outline_rounded, size: 20),
-                    SizedBox(width: 10),
-                    Text('جزئیات مخاطب'),
+                    const Icon(Icons.info_outline_rounded, size: 20),
+                    const SizedBox(width: 10),
+                    Text(l10n.chatContactDetails),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: _ChatMenuAction.call,
                 child: Row(
                   children: [
-                    Icon(Icons.call_rounded, size: 20),
-                    SizedBox(width: 10),
-                    Text('تماس تلفنی'),
+                    const Icon(Icons.call_rounded, size: 20),
+                    const SizedBox(width: 10),
+                    Text(l10n.chatCall),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: _ChatMenuAction.simFilter,
                 child: Row(
                   children: [
-                    Icon(Icons.sim_card_outlined, size: 20),
-                    SizedBox(width: 10),
-                    Text('فیلتر سیم‌کارت'),
+                    const Icon(Icons.sim_card_outlined, size: 20),
+                    const SizedBox(width: 10),
+                    Text(l10n.chatSimFilter),
                   ],
                 ),
               ),
@@ -418,7 +424,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 controller: _searchController,
                 autofocus: true,
                 decoration: InputDecoration(
-                  hintText: 'جستجو در پیام‌های این چت...',
+                  hintText: l10n.chatSearchHint,
                   prefixIcon: const Icon(Icons.search, size: 20),
                   suffixIcon: IconButton(
                     icon: const Icon(Icons.close, size: 18),
@@ -451,7 +457,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                 children: [
                   Chip(
                     avatar: const Icon(Icons.sim_card_outlined, size: 16),
-                    label: Text('فقط سیم‌کارت $_simFilter'),
+                    label: Text(l10n.simFilterOnly(_simFilter!)),
                     onDeleted: () => setState(() {
                       _simFilter = null;
                       _refreshStream();
@@ -475,8 +481,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   return Center(
                     child: Text(
                       _searchQuery.isNotEmpty
-                          ? 'نتیجه‌ای برای «$_searchQuery» یافت نشد.'
-                          : 'پیامی در این گفتگو ثبت نشده است.',
+                          ? l10n.chatSearchEmpty(_searchQuery)
+                          : l10n.chatEmpty,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -528,7 +534,7 @@ class _ContactChatPageState extends State<ContactChatPage> {
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
-                              _formatDayDivider(message.date),
+                              _formatDayDivider(l10n, message.date),
                               style: theme.textTheme.labelSmall?.copyWith(
                                 color: theme.colorScheme.onSurfaceVariant,
                                 fontWeight: FontWeight.w600,

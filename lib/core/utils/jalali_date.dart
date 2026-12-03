@@ -1,5 +1,7 @@
 import 'package:flutter/foundation.dart';
 
+import 'digit_formatter.dart';
+
 /// Pure Dart Jalali (Persian/Shamsi) calendar helper with exact bidirectional
 /// Gregorian conversion, leap-year handling, and month arithmetic.
 @immutable
@@ -25,6 +27,21 @@ class JalaliDate implements Comparable<JalaliDate> {
     'اسفند',
   ];
 
+  static const List<String> englishMonthNames = [
+    'Farvardin',
+    'Ordibehesht',
+    'Khordad',
+    'Tir',
+    'Mordad',
+    'Shahrivar',
+    'Mehr',
+    'Aban',
+    'Azar',
+    'Dey',
+    'Bahman',
+    'Esfand',
+  ];
+
   static const List<String> shortWeekdayNames = [
     'ش',
     'ی',
@@ -33,6 +50,16 @@ class JalaliDate implements Comparable<JalaliDate> {
     'چ',
     'پ',
     'ج',
+  ];
+
+  static const List<String> englishShortWeekdayNames = [
+    'Sa',
+    'Su',
+    'Mo',
+    'Tu',
+    'We',
+    'Th',
+    'Fr',
   ];
 
   /// Converts a Gregorian [DateTime] into its local [JalaliDate].
@@ -150,6 +177,12 @@ class JalaliDate implements Comparable<JalaliDate> {
 
   String get monthName => monthNames[(month - 1).clamp(0, 11)];
 
+  String get englishMonthName =>
+      englishMonthNames[(month - 1).clamp(0, 11)];
+
+  String localizedMonthName({required bool isPersian}) =>
+      isPersian ? monthName : englishMonthName;
+
   JalaliDate get startOfMonth => JalaliDate(year, month, 1);
 
   JalaliDate get endOfMonth => JalaliDate(year, month, daysInMonth(year, month));
@@ -163,15 +196,22 @@ class JalaliDate implements Comparable<JalaliDate> {
     return JalaliDate(targetYear, targetMonth, day.clamp(1, maxDay));
   }
 
-  String formatNumeric() {
+  String formatNumeric({bool persianDigits = false}) {
     final m = month.toString().padLeft(2, '0');
     final d = day.toString().padLeft(2, '0');
-    return '$year/$m/$d';
+    final raw = '$year/$m/$d';
+    return persianDigits ? toPersianDigits(raw) : raw;
   }
 
-  String formatWithMonthName() => '$day $monthName $year';
+  String formatWithMonthName({bool isPersian = true}) {
+    final raw = '$day ${localizedMonthName(isPersian: isPersian)} $year';
+    return isPersian ? toPersianDigits(raw) : raw;
+  }
 
-  String formatMonthYear() => '$monthName $year';
+  String formatMonthYear({bool isPersian = true}) {
+    final raw = '${localizedMonthName(isPersian: isPersian)} $year';
+    return isPersian ? toPersianDigits(raw) : raw;
+  }
 
   @override
   int compareTo(JalaliDate other) {

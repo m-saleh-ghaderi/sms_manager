@@ -30,10 +30,11 @@ class SmsProcessingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         ensureNotificationChannels()
 
+        val isEn = SmsCategoryHelper.isEnglish(this)
         val processingNotif = NotificationCompat.Builder(this, CHANNEL_PROCESSING)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("دریافت پیامک جدید")
-            .setContentText("در حال دسته‌بندی...")
+            .setContentTitle(if (isEn) "New SMS received" else "دریافت پیامک جدید")
+            .setContentText(if (isEn) "Categorizing..." else "در حال دسته‌بندی...")
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setSilent(true)
             .build()
@@ -140,7 +141,10 @@ class SmsProcessingService : Service() {
         }
         val contentIntent = PendingIntent.getActivity(this, 0, launchIntent, pendingIntentFlags)
 
-        val senderDisplay = badge.contactName ?: address.ifBlank { "فرستنده ناشناس" }
+        val isEn = SmsCategoryHelper.isEnglish(this)
+        val senderDisplay = badge.contactName ?: address.ifBlank {
+            if (isEn) "Unknown sender" else "فرستنده ناشناس"
+        }
         val normalizedPreview = body.replace(Regex("\\s+"), " ").trim()
         val shortPreview = if (normalizedPreview.length > 80) {
             normalizedPreview.take(80) + "…"
@@ -161,15 +165,20 @@ class SmsProcessingService : Service() {
             .setGroup(GROUP_KEY_SMS)
 
         if (simSlot != null) {
-            builder.setSubText("سیم‌کارت $simSlot")
+            val simText = if (isEn) {
+                "SIM $simSlot"
+            } else {
+                "سیم‌کارت ${SmsCategoryHelper.toPersianDigits(simSlot.toString())}"
+            }
+            builder.setSubText(simText)
         }
 
         manager.notify(notifId, builder.build())
 
         val summaryNotif = NotificationCompat.Builder(this, CHANNEL_NEW_SMS)
             .setSmallIcon(R.drawable.ic_notification)
-            .setContentTitle("پیامک‌های جدید")
-            .setContentText("پیامک‌های دسته‌بندی‌شده")
+            .setContentTitle(if (isEn) "New Messages" else "پیامک‌های جدید")
+            .setContentText(if (isEn) "Smart SMS categories" else "پیامک‌های دسته‌بندی‌شده")
             .setGroup(GROUP_KEY_SMS)
             .setGroupSummary(true)
             .setAutoCancel(true)

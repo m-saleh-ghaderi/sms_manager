@@ -86,6 +86,14 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "setAppLanguage" -> {
+                    val language = call.argument<String>("language") ?: "fa"
+                    getSharedPreferences(SmsCategoryHelper.NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putString(SmsCategoryHelper.KEY_APP_LANGUAGE, language)
+                        .apply()
+                    result.success(null)
+                }
                 else -> result.notImplemented()
             }
         }
