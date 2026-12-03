@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/locale_controller.dart';
+import '../../../../core/security/biometric_lock_controller.dart';
 import '../../../../core/theme/theme_controller.dart';
+import '../../../security/presentation/widgets/pin_dialogs.dart';
 
 /// Settings page: app preferences, language, theme customization, and backup.
 ///
@@ -13,10 +15,12 @@ class SettingsPage extends StatefulWidget {
     super.key,
     this.themeController,
     this.localeController,
+    this.biometricLockController,
   });
 
   final ThemeController? themeController;
   final LocaleController? localeController;
+  final BiometricLockController? biometricLockController;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -25,8 +29,9 @@ class SettingsPage extends StatefulWidget {
 class _SettingsPageState extends State<SettingsPage> {
   late final ThemeController _themeController;
   late final LocaleController _localeController;
+  late final BiometricLockController _biometricController;
   bool _notificationsEnabled = true;
-  bool _biometricLock = false;
+  bool _securityBusy = false;
 
   @override
   void initState() {
@@ -35,6 +40,8 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.themeController ?? AppDependencies.instance.themeController;
     _localeController =
         widget.localeController ?? AppDependencies.instance.localeController;
+    _biometricController = widget.biometricLockController ??
+        AppDependencies.instance.biometricLockController;
   }
 
   IconData _themeModeIcon(ThemeMode mode) {
@@ -179,6 +186,246 @@ class _SettingsPageState extends State<SettingsPage> {
     );
   }
 
+  Future<void> _handleBiometricToggle(bool enable) async {
+    if (_securityBusy) return;
+    _securityBusy = true;
+    try {
+      final verified = await verifySecurityForSettingsChange(
+        context: context,
+        lockController: _biometricController,
+        allowPinSetupIfMissing: enable,
+      );
+      if (!mounted) return;
+
+      final l10n = context.l10n;
+      final messenger = ScaffoldMessenger.of(context);
+      messenger.hideCurrentSnackBar();
+      if (!verified) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.authRequiredCancelled)),
+        );
+        return;
+      }
+
+      await _biometricController.setEnabled(enable);
+      if (!mounted) return;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            enable ? l10n.biometricEnabledNotice : l10n.biometricDisabledNotice,
+          ),
+        ),
+      );
+    } finally {
+      _securityBusy = false;
+    }
+  }
+
+  Future<void> _showLockScopeSheet() async {
+    final selected = await showModalBottomSheet<BiometricLockScope>(
+      context: context,
+      useRootNavigator: true,
+      builder: (sheetContext) {
+        final theme = Theme.of(sheetContext);
+        final l10n = sheetContext.l10n;
+        final currentScope = _biometricController.scope;
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.outlineVariant,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  l10n.chooseLockScopeTitle,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                _PreferenceOptionTile(
+                  title: l10n.lockScopeFinancialTitle,
+                  subtitle: l10n.lockScopeFinancialSubtitle,
+                  icon: Icons.account_balance_outlined,
+                  selected: currentScope == BiometricLockScope.financialOnly,
+                  onTap: () => Navigator.of(sheetContext)
+                      .pop(BiometricLockScope.financialOnly),
+                ),
+                _PreferenceOptionTile(
+                  title: l10n.lockScopeFullAppTitle,
+                  subtitle: l10n.lockScopeFullAppSubtitle,
+                  icon: Icons.phonelink_lock_rounded,
+                  selected: currentScope == BiometricLockScope.fullApp,
+                  onTap: () => Navigator.of(sheetContext)
+                      .pop(BiometricLockScope.fullApp),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+
+    if (!mounted || selected == null || selected == _biometricController.scope) {
+      return;
+    }
+
+    if (_biometricController.isEnabled) {
+      final verified = await verifySecurityForSettingsChange(
+        context: context,
+        lockController: _biometricController,
+      );
+      if (!mounted) return;
+      if (!verified) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.authRequiredCancelled)),
+        );
+        return;
+      }
+    }
+
+    await _biometricController.setScope(selected);
+  }
+
+  Future<void> _handleBackupPinTap() async {
+    if (_securityBusy) return;
+    _securityBusy = true;
+    try {
+      if (!_biometricController.hasFallbackPin) {
+        if (_biometricController.isEnabled) {
+          final verified = await verifySecurityForSettingsChange(
+            context: context,
+            lockController: _biometricController,
+          );
+          if (!mounted) return;
+          if (!verified) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(context.l10n.authRequiredCancelled)),
+            );
+            return;
+          }
+        }
+        final pin = await showSetupPinSheet(context);
+        if (!mounted || pin == null) return;
+        await _biometricController.setFallbackPin(pin);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.backupPinSavedNotice)),
+        );
+        return;
+      }
+
+      final action = await showModalBottomSheet<String>(
+        context: context,
+        useRootNavigator: true,
+        builder: (sheetContext) {
+          final theme = Theme.of(sheetContext);
+          final l10n = sheetContext.l10n;
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.backupPinActionsTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ListTile(
+                    leading: const Icon(Icons.edit_rounded),
+                    title: Text(l10n.changeBackupPin),
+                    onTap: () => Navigator.of(sheetContext).pop('change'),
+                  ),
+                  ListTile(
+                    leading: Icon(
+                      Icons.delete_outline_rounded,
+                      color: theme.colorScheme.error,
+                    ),
+                    title: Text(
+                      l10n.removeBackupPin,
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                    onTap: () => Navigator.of(sheetContext).pop('remove'),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+
+      if (!mounted || action == null) return;
+
+      if (action == 'remove' && _biometricController.isEnabled) {
+        final capability = await _biometricController.getCapability();
+        if (!mounted) return;
+        if (!capability.canAuthenticate) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.cannotRemoveLastPinNotice)),
+          );
+          return;
+        }
+      }
+
+      final verified = await verifySecurityForSettingsChange(
+        context: context,
+        lockController: _biometricController,
+      );
+      if (!mounted) return;
+      if (!verified) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.authRequiredCancelled)),
+        );
+        return;
+      }
+
+      if (action == 'change') {
+        final pin = await showSetupPinSheet(context);
+        if (!mounted || pin == null) return;
+        await _biometricController.setFallbackPin(pin);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.backupPinSavedNotice)),
+        );
+      } else if (action == 'remove') {
+        await _biometricController.clearFallbackPin();
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.backupPinRemovedNotice)),
+        );
+      }
+    } finally {
+      _securityBusy = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -285,13 +532,57 @@ class _SettingsPageState extends State<SettingsPage> {
 
           // Section 2: Security & Privacy
           _SectionHeader(title: l10n.sectionSecurity),
-          SwitchListTile(
-            secondary: const Icon(Icons.fingerprint_rounded),
-            title: Text(l10n.biometricTitle),
-            subtitle: Text(l10n.biometricSubtitle),
-            value: _biometricLock,
-            onChanged: (val) {
-              setState(() => _biometricLock = val);
+          ListenableBuilder(
+            listenable: _biometricController,
+            builder: (context, _) {
+              final isLockedEnabled = _biometricController.isEnabled;
+              return Column(
+                children: [
+                  SwitchListTile(
+                    secondary: Icon(
+                      isLockedEnabled
+                          ? Icons.lock_rounded
+                          : Icons.fingerprint_rounded,
+                    ),
+                    title: Text(l10n.biometricTitle),
+                    subtitle: Text(
+                      isLockedEnabled
+                          ? l10n.biometricEnabledSubtitle(
+                              _biometricController.scope,
+                            )
+                          : l10n.biometricSubtitle,
+                    ),
+                    value: isLockedEnabled,
+                    onChanged: _handleBiometricToggle,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.shield_outlined),
+                    title: Text(l10n.lockScopeTitle),
+                    subtitle: Text(
+                      l10n.lockScopeLabel(_biometricController.scope),
+                    ),
+                    trailing: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 15,
+                    ),
+                    onTap: _showLockScopeSheet,
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.pin_outlined),
+                    title: Text(l10n.backupPinTitle),
+                    subtitle: Text(
+                      _biometricController.hasFallbackPin
+                          ? l10n.backupPinSetSubtitle
+                          : l10n.backupPinNotSetSubtitle,
+                    ),
+                    trailing: const Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 15,
+                    ),
+                    onTap: _handleBackupPinTap,
+                  ),
+                ],
+              );
             },
           ),
           SwitchListTile(

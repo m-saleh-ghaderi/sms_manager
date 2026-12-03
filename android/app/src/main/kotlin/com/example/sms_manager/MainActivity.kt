@@ -1,10 +1,15 @@
 package com.example.sms_manager
 
+import android.app.Activity
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.net.Uri
 import android.os.Build
+import android.os.CancellationSignal
 import android.provider.Telephony
 import android.telephony.SubscriptionInfo
 import android.telephony.SubscriptionManager
@@ -16,6 +21,11 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.sms_manager/sms"
     private val EVENT_CHANNEL = "com.example.sms_manager/sms_events"
+    private val BIOMETRICS_CHANNEL = "com.example.sms_manager/biometrics"
+    private val REQUEST_DEVICE_CREDENTIAL = 4109
+
+    private var pendingCredentialResult: MethodChannel.Result? = null
+    private var activeCancellationSignal: CancellationSignal? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -97,6 +107,175 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BIOMETRICS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "getCapability" -> {
+                        result.success(getBiometricCapability())
+                    }
+                    "authenticate" -> {
+                        val title = call.argument<String>("title") ?: "Authentication"
+                        val subtitle = call.argument<String>("subtitle") ?: ""
+                        val description = call.argument<String>("description") ?: ""
+                        authenticateDevice(title, subtitle, description, result)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_DEVICE_CREDENTIAL) {
+            val pending = pendingCredentialResult ?: return
+            pendingCredentialResult = null
+            if (resultCode == Activity.RESULT_OK) {
+                pending.success(mapOf("status" to "success"))
+            } else {
+                pending.success(mapOf("status" to "cancelled"))
+            }
+        }
+    }
+
+    private fun getBiometricCapability(): Map<String, Any> {
+        val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val biometricManager = getSystemService(Context.BIOMETRIC_SERVICE) as? BiometricManager
+
+        val hasBiometrics: Boolean
+        val hasDeviceCredential: Boolean
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            hasBiometrics = biometricManager?.canAuthenticate(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK
+            ) == BiometricManager.BIOMETRIC_SUCCESS
+
+            hasDeviceCredential = biometricManager?.canAuthenticate(
+                BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            ) == BiometricManager.BIOMETRIC_SUCCESS || (keyguardManager?.isDeviceSecure == true)
+        } else {
+            @Suppress("DEPRECATION")
+            val legacyBio = biometricManager?.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS
+            hasBiometrics = legacyBio
+            hasDeviceCredential = keyguardManager?.isDeviceSecure == true
+        }
+
+        return mapOf(
+            "hasBiometrics" to hasBiometrics,
+            "hasDeviceCredential" to hasDeviceCredential,
+            "canAuthenticate" to (hasBiometrics || hasDeviceCredential)
+        )
+    }
+
+    private fun authenticateDevice(
+        title: String,
+        subtitle: String,
+        description: String,
+        result: MethodChannel.Result
+    ) {
+        val capability = getBiometricCapability()
+        val hasBiometrics = capability["hasBiometrics"] == true
+        val hasDeviceCredential = capability["hasDeviceCredential"] == true
+
+        if (!hasBiometrics && !hasDeviceCredential) {
+            result.success(mapOf("status" to "unavailable"))
+            return
+        }
+
+        // Cancel any lingering previous prompt cleanly.
+        activeCancellationSignal?.cancel()
+        activeCancellationSignal = null
+        pendingCredentialResult?.let {
+            pendingCredentialResult = null
+            it.success(mapOf("status" to "cancelled"))
+        }
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val builder = BiometricPrompt.Builder(this)
+                .setTitle(title)
+            if (subtitle.isNotEmpty()) builder.setSubtitle(subtitle)
+            if (description.isNotEmpty()) builder.setDescription(description)
+            builder.setAllowedAuthenticators(
+                BiometricManager.Authenticators.BIOMETRIC_STRONG or
+                    BiometricManager.Authenticators.BIOMETRIC_WEAK or
+                    BiometricManager.Authenticators.DEVICE_CREDENTIAL
+            )
+            launchBiometricPrompt(builder.build(), result)
+        } else {
+            // API 29: if hardware biometrics are enrolled, use BiometricPrompt with device credential fallback;
+            // otherwise launch the ConfirmDeviceCredential activity for screen-lock PIN/pattern.
+            if (hasBiometrics) {
+                val builder = BiometricPrompt.Builder(this)
+                    .setTitle(title)
+                if (subtitle.isNotEmpty()) builder.setSubtitle(subtitle)
+                if (description.isNotEmpty()) builder.setDescription(description)
+                @Suppress("DEPRECATION")
+                builder.setDeviceCredentialAllowed(true)
+                launchBiometricPrompt(builder.build(), result)
+            } else {
+                val keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+                @Suppress("DEPRECATION")
+                val intent = keyguardManager?.createConfirmDeviceCredentialIntent(
+                    title,
+                    subtitle.ifEmpty { description }
+                )
+                if (intent == null) {
+                    result.success(mapOf("status" to "unavailable"))
+                } else {
+                    pendingCredentialResult = result
+                    @Suppress("DEPRECATION")
+                    startActivityForResult(intent, REQUEST_DEVICE_CREDENTIAL)
+                }
+            }
+        }
+    }
+
+    private fun launchBiometricPrompt(prompt: BiometricPrompt, result: MethodChannel.Result) {
+        val signal = CancellationSignal()
+        activeCancellationSignal = signal
+        var replied = false
+
+        fun finish(payload: Map<String, Any>) {
+            if (replied) return
+            replied = true
+            if (activeCancellationSignal === signal) {
+                activeCancellationSignal = null
+            }
+            result.success(payload)
+        }
+
+        prompt.authenticate(
+            signal,
+            mainExecutor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(authResult: BiometricPrompt.AuthenticationResult) {
+                    finish(mapOf("status" to "success"))
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    val status = when (errorCode) {
+                        BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED,
+                        BiometricPrompt.BIOMETRIC_ERROR_CANCELED -> "cancelled"
+                        BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS,
+                        BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT,
+                        BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL -> "unavailable"
+                        else -> "error"
+                    }
+                    finish(
+                        mapOf(
+                            "status" to status,
+                            "code" to errorCode,
+                            "message" to errString.toString()
+                        )
+                    )
+                }
+
+                override fun onAuthenticationFailed() {
+                    // System dialog remains visible so the user can retry.
+                }
+            }
+        )
     }
 
     private fun getSimSlotMap(): Map<Int, Int> {

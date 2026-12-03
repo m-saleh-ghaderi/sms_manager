@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../domain/entities/financial_insights.dart';
+import '../security/biometric_lock_controller.dart';
 import '../utils/currency_formatter.dart';
 import '../utils/digit_formatter.dart';
 import '../utils/jalali_date.dart';
@@ -680,8 +681,115 @@ class AppLocalizations {
       _pick('امنیت و حریم خصوصی', 'Security & Privacy');
   String get biometricTitle => _pick('قفل بیومتریک', 'Biometric Lock');
   String get biometricSubtitle => _pick(
-        'ورود با اثر انگشت برای امنیت پیامک‌های بانکی',
-        'Use fingerprint to protect financial messages',
+        'ورود با اثر انگشت، رمز گوشی یا پین ۴ رقمی',
+        'Unlock with fingerprint, device lock, or 4-digit PIN',
+      );
+  String biometricEnabledSubtitle(BiometricLockScope scope) => _pick(
+        'فعال (${lockScopeLabel(scope)})',
+        'Active (${lockScopeLabel(scope)})',
+      );
+  String get lockScopeTitle => _pick('محدوده قفل امنیتی', 'Lock Scope');
+  String get chooseLockScopeTitle =>
+      _pick('انتخاب محدوده قفل', 'Choose Lock Scope');
+  String get lockScopeFullAppTitle => _pick('کل برنامه', 'Entire App');
+  String get lockScopeFullAppSubtitle => _pick(
+        'درخواست قفل یک‌بار هنگام باز کردن برنامه',
+        'Lock once when opening the app',
+      );
+  String get lockScopeFinancialTitle =>
+      _pick('فقط بخش‌های مالی', 'Financial Sections Only');
+  String get lockScopeFinancialSubtitle => _pick(
+        'محافظت از پوشه «بانکی» و صفحه «تراکنش‌ها و آمار مالی»',
+        'Protect the Banking folder and Financial Insights tab',
+      );
+  String lockScopeLabel(BiometricLockScope scope) {
+    return switch (scope) {
+      BiometricLockScope.fullApp => lockScopeFullAppTitle,
+      BiometricLockScope.financialOnly => lockScopeFinancialTitle,
+    };
+  }
+
+  String get backupPinTitle => _pick('پین جایگزین ۴ رقمی', 'Backup 4-Digit PIN');
+  String get backupPinSetSubtitle => _pick(
+        'تنظیم شده • برای تغییر یا حذف لمس کنید',
+        'Configured • Tap to change or remove',
+      );
+  String get backupPinNotSetSubtitle => _pick(
+        'جایگزین ورود برای دستگاه‌های بدون اثر انگشت یا رمز گوشی',
+        'Fallback unlock for devices without biometrics or screen lock',
+      );
+  String get backupPinActionsTitle =>
+      _pick('مدیریت پین جایگزین', 'Manage Backup PIN');
+  String get changeBackupPin => _pick('تغییر پین ۴ رقمی', 'Change 4-Digit PIN');
+  String get setBackupPinAction =>
+      _pick('تنظیم پین ۴ رقمی', 'Set 4-Digit PIN');
+  String get removeBackupPin => _pick('حذف پین جایگزین', 'Remove Backup PIN');
+  String get backupPinRequiredForLock => _pick(
+        'این دستگاه رمز یا اثر انگشت فعال ندارد؛ لطفاً یک پین ۴ رقمی تعریف کنید.',
+        'No screen lock or biometric is enrolled; please set a 4-digit backup PIN.',
+      );
+  String get setupPinTitle => _pick('تنظیم پین ۴ رقمی', 'Set 4-Digit PIN');
+  String get confirmPinTitle =>
+      _pick('تکرار پین ۴ رقمی', 'Confirm 4-Digit PIN');
+  String get enterNewPinSubtitle =>
+      _pick('یک پین ۴ رقمی انتخاب کنید', 'Choose a 4-digit PIN');
+  String get confirmNewPinSubtitle =>
+      _pick('پین ۴ رقمی را دوباره وارد کنید', 'Re-enter your 4-digit PIN');
+  String get pinsDoNotMatch =>
+      _pick('پین‌های واردشده یکسان نیستند', 'PINs do not match');
+  String get verifyPinTitle => _pick('تأیید پین ۴ رقمی', 'Verify 4-Digit PIN');
+  String get enterPinSubtitle =>
+      _pick('پین ۴ رقمی برنامه را وارد کنید', 'Enter your 4-digit app PIN');
+  String get incorrectPinError =>
+      _pick('پین واردشده نادرست است', 'Incorrect PIN');
+  String get useAppPinButton => _pick('ورود با پین ۴ رقمی', 'Use 4-Digit PIN');
+  String get useBiometricButton => _pick(
+        'باز کردن قفل با بیومتریک / رمز گوشی',
+        'Unlock with Biometrics / Device Lock',
+      );
+  String get lockAppTitle => _pick('برنامه قفل است', 'App Locked');
+  String get lockAppSubtitle => _pick(
+        'برای مشاهده پیامک‌ها هویت خود را تأیید کنید.',
+        'Verify your identity to access your messages.',
+      );
+  String get lockFinancialTitle =>
+      _pick('بخش مالی قفل است', 'Financial Section Locked');
+  String get lockFinancialSubtitle => _pick(
+        'برای مشاهده پیامک‌های بانکی و آمار مالی هویت خود را تأیید کنید.',
+        'Verify your identity to view banking SMS and insights.',
+      );
+  String get biometricPromptTitle => _pick('تأیید هویت', 'Verify Identity');
+  String get biometricPromptUnlockAppSubtitle => _pick(
+        'برای ورود به مدیریت پیامک احراز هویت کنید',
+        'Authenticate to open SMS Manager',
+      );
+  String get biometricPromptUnlockFinanceSubtitle => _pick(
+        'برای دسترسی به بخش مالی احراز هویت کنید',
+        'Authenticate to view financial data',
+      );
+  String get biometricPromptSettingsSubtitle => _pick(
+        'برای تغییر تنظیمات امنیتی احراز هویت کنید',
+        'Authenticate to change security settings',
+      );
+  String get biometricUnavailableNotice => _pick(
+        'احراز هویت سیستم در دسترس نیست؛ لطفاً از پین ۴ رقمی استفاده کنید.',
+        'Device authentication is unavailable; use your 4-digit PIN.',
+      );
+  String get biometricEnabledNotice =>
+      _pick('قفل امنیتی با موفقیت فعال شد', 'Security lock enabled');
+  String get biometricDisabledNotice =>
+      _pick('قفل امنیتی غیرفعال شد', 'Security lock disabled');
+  String get backupPinSavedNotice =>
+      _pick('پین ۴ رقمی ذخیره شد', '4-digit PIN saved');
+  String get backupPinRemovedNotice =>
+      _pick('پین ۴ رقمی حذف شد', '4-digit PIN removed');
+  String get authRequiredCancelled => _pick(
+        'تأیید هویت انجام نشد؛ تغییری اعمال نگردید.',
+        'Authentication cancelled; no changes applied.',
+      );
+  String get cannotRemoveLastPinNotice => _pick(
+        'تا زمانی که قفل بدون رمز گوشی روشن است، امکان حذف پین جایگزین وجود ندارد.',
+        'Cannot remove backup PIN while lock is active without a system screen lock.',
       );
   String get notificationsTitle => _pick('اعلان‌ها', 'Notifications');
   String get notificationsSubtitle => _pick(

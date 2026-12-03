@@ -8,6 +8,7 @@ import '../../data/sync/incoming_sms_handler.dart';
 import '../../data/sync/message_sync_service.dart';
 import '../../domain/repositories/message_repository.dart';
 import '../localization/locale_controller.dart';
+import '../security/biometric_lock_controller.dart';
 import '../services/category_order_service.dart';
 import '../theme/theme_controller.dart';
 
@@ -26,6 +27,7 @@ class AppDependencies {
     required this.incomingSmsHandler,
     required this.themeController,
     required this.localeController,
+    required this.biometricLockController,
     required this.categoryOrderService,
   });
 
@@ -42,6 +44,7 @@ class AppDependencies {
     await Future.wait([
       deps.themeController.load(),
       deps.localeController.load(),
+      deps.biometricLockController.load(),
       deps.categoryOrderService.load(),
     ]);
     return deps;
@@ -64,6 +67,7 @@ class AppDependencies {
     );
     final themeController = ThemeController();
     final localeController = LocaleController();
+    final biometricLockController = BiometricLockController();
     final categoryOrderService = CategoryOrderService();
 
     return AppDependencies._(
@@ -76,6 +80,7 @@ class AppDependencies {
       incomingSmsHandler: incomingSmsHandler,
       themeController: themeController,
       localeController: localeController,
+      biometricLockController: biometricLockController,
       categoryOrderService: categoryOrderService,
     );
   }
@@ -89,5 +94,6 @@ class AppDependencies {
   final IncomingSmsHandler incomingSmsHandler;
   final ThemeController themeController;
   final LocaleController localeController;
+  final BiometricLockController biometricLockController;
   final CategoryOrderService categoryOrderService;
 }
