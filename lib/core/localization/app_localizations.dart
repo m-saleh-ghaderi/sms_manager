@@ -794,8 +794,26 @@ class AppLocalizations {
       );
   String get notificationsTitle => _pick('اعلان‌ها', 'Notifications');
   String get notificationsSubtitle => _pick(
-        'اعلان برای پیامک‌های مهم و قبوض',
-        'Notify for important SMS and bills',
+        'اعلان برای پیامک‌های جدید و دسته‌بندی‌شده',
+        'Notify for incoming categorized SMS',
+      );
+  String get notificationsDisabledSubtitle => _pick(
+        'خاموش — هیچ اعلانی روی گوشی نمایش داده نمی‌شود',
+        'Off — no notifications will be shown',
+      );
+  String get notificationsEnabledNotice =>
+      _pick('اعلان‌های پیامک فعال شد', 'SMS notifications enabled');
+  String get notificationsDisabledNotice => _pick(
+        'اعلان‌های پیامک غیرفعال شد',
+        'SMS notifications disabled',
+      );
+  String get notificationsPermissionDenied => _pick(
+        'برای فعال‌سازی اعلان‌ها، اجازه ارسال اعلان لازم است.',
+        'Notification permission is required to enable alerts.',
+      );
+  String get notificationsPermissionPermanentlyDenied => _pick(
+        'دسترسی اعلان مسدود شده است؛ لطفاً از تنظیمات گوشی فعال کنید.',
+        'Notification permission is blocked; please enable it in app settings.',
       );
 
   String get sectionData =>

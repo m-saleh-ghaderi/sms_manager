@@ -15,6 +15,10 @@ abstract interface class IPermissionService {
   /// Requests the essential permissions (SMS and Contacts).
   Future<AppPermissionStatus> requestRequiredPermissions();
 
+  /// Requests Android 13+ notification permission only when user turns
+  /// notifications on in Settings.
+  Future<AppPermissionStatus> requestNotificationPermission();
+
   /// Opens the device app settings screen when permissions are permanently denied.
   Future<bool> openAppSettingsScreen();
 }
@@ -31,12 +35,6 @@ class PermissionService implements IPermissionService {
     Permission.contacts,
   ];
 
-  static const List<Permission> _startupPermissions = [
-    Permission.sms,
-    Permission.contacts,
-    Permission.notification,
-  ];
-
   @override
   Future<bool> hasRequiredPermissions() async {
     for (final permission in _requiredPermissions) {
@@ -50,7 +48,7 @@ class PermissionService implements IPermissionService {
 
   @override
   Future<AppPermissionStatus> requestRequiredPermissions() async {
-    final statuses = await _startupPermissions.request();
+    final statuses = await _requiredPermissions.request();
 
     final allGranted = _requiredPermissions.every(
       (permission) => statuses[permission]?.isGranted ?? false,
@@ -66,6 +64,14 @@ class PermissionService implements IPermissionService {
       return AppPermissionStatus.permanentlyDenied;
     }
 
+    return AppPermissionStatus.denied;
+  }
+
+  @override
+  Future<AppPermissionStatus> requestNotificationPermission() async {
+    final status = await Permission.notification.request();
+    if (status.isGranted) return AppPermissionStatus.granted;
+    if (status.isPermanentlyDenied) return AppPermissionStatus.permanentlyDenied;
     return AppPermissionStatus.denied;
   }
 

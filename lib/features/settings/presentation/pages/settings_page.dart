@@ -4,9 +4,11 @@ import 'package:go_router/go_router.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/localization/locale_controller.dart';
+import '../../../../core/permissions/permission_service.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/security/biometric_lock_controller.dart';
 import '../../../../core/services/custom_rules_controller.dart';
+import '../../../../core/services/notifications_controller.dart';
 import '../../../../core/theme/theme_controller.dart';
 import '../../../../domain/usecases/reclassify_messages_usecase.dart';
 import '../../../security/presentation/widgets/pin_dialogs.dart';
@@ -22,6 +24,8 @@ class SettingsPage extends StatefulWidget {
     this.themeController,
     this.localeController,
     this.biometricLockController,
+    this.notificationsController,
+    this.permissionService,
     this.customRulesController,
     this.reclassifyUseCase,
   });
@@ -29,6 +33,8 @@ class SettingsPage extends StatefulWidget {
   final ThemeController? themeController;
   final LocaleController? localeController;
   final BiometricLockController? biometricLockController;
+  final NotificationsController? notificationsController;
+  final IPermissionService? permissionService;
   final CustomRulesController? customRulesController;
   final ReclassifyMessagesUseCase? reclassifyUseCase;
 
@@ -40,9 +46,11 @@ class _SettingsPageState extends State<SettingsPage> {
   late final ThemeController _themeController;
   late final LocaleController _localeController;
   late final BiometricLockController _biometricController;
+  late final NotificationsController _notificationsController;
+  late final IPermissionService _permissionService;
   late final CustomRulesController _customRulesController;
-  bool _notificationsEnabled = true;
   bool _securityBusy = false;
+  bool _notificationBusy = false;
 
   @override
   void initState() {
@@ -53,6 +61,10 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.localeController ?? AppDependencies.instance.localeController;
     _biometricController = widget.biometricLockController ??
         AppDependencies.instance.biometricLockController;
+    _notificationsController = widget.notificationsController ??
+        AppDependencies.instance.notificationsController;
+    _permissionService =
+        widget.permissionService ?? const PermissionService();
     _customRulesController = widget.customRulesController ??
         AppDependencies.instance.customRulesController;
   }
@@ -197,6 +209,54 @@ class _SettingsPageState extends State<SettingsPage> {
         );
       },
     );
+  }
+
+  Future<void> _handleNotificationsToggle(bool enable) async {
+    if (_notificationBusy) return;
+    _notificationBusy = true;
+    try {
+      final messenger = ScaffoldMessenger.of(context);
+      final l10n = context.l10n;
+      messenger.hideCurrentSnackBar();
+
+      if (!enable) {
+        await _notificationsController.setEnabled(false);
+        if (!mounted) return;
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.notificationsDisabledNotice)),
+        );
+        return;
+      }
+
+      final permStatus =
+          await _permissionService.requestNotificationPermission();
+      if (!mounted) return;
+
+      switch (permStatus) {
+        case AppPermissionStatus.granted:
+          await _notificationsController.setEnabled(true);
+          if (!mounted) return;
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.notificationsEnabledNotice)),
+          );
+        case AppPermissionStatus.permanentlyDenied:
+          messenger.showSnackBar(
+            SnackBar(
+              content: Text(l10n.notificationsPermissionPermanentlyDenied),
+              action: SnackBarAction(
+                label: l10n.openAppSettings,
+                onPressed: _permissionService.openAppSettingsScreen,
+              ),
+            ),
+          );
+        case AppPermissionStatus.denied:
+          messenger.showSnackBar(
+            SnackBar(content: Text(l10n.notificationsPermissionDenied)),
+          );
+      }
+    } finally {
+      _notificationBusy = false;
+    }
   }
 
   Future<void> _handleBiometricToggle(bool enable) async {
@@ -598,13 +658,25 @@ class _SettingsPageState extends State<SettingsPage> {
               );
             },
           ),
-          SwitchListTile(
-            secondary: const Icon(Icons.notifications_active_outlined),
-            title: Text(l10n.notificationsTitle),
-            subtitle: Text(l10n.notificationsSubtitle),
-            value: _notificationsEnabled,
-            onChanged: (val) {
-              setState(() => _notificationsEnabled = val);
+          ListenableBuilder(
+            listenable: _notificationsController,
+            builder: (context, _) {
+              final notifEnabled = _notificationsController.isEnabled;
+              return SwitchListTile(
+                secondary: Icon(
+                  notifEnabled
+                      ? Icons.notifications_active_outlined
+                      : Icons.notifications_off_outlined,
+                ),
+                title: Text(l10n.notificationsTitle),
+                subtitle: Text(
+                  notifEnabled
+                      ? l10n.notificationsSubtitle
+                      : l10n.notificationsDisabledSubtitle,
+                ),
+                value: notifEnabled,
+                onChanged: _handleNotificationsToggle,
+              );
             },
           ),
 

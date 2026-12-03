@@ -2,6 +2,7 @@ package com.example.sms_manager
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.database.Cursor
@@ -110,6 +111,18 @@ class MainActivity : FlutterActivity() {
                         .edit()
                         .putString(SmsCategoryHelper.KEY_CUSTOM_RULES_JSON, rulesJson)
                         .apply()
+                    result.success(null)
+                }
+                "setNotificationsEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    getSharedPreferences(SmsCategoryHelper.NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+                        .edit()
+                        .putBoolean(SmsCategoryHelper.KEY_NOTIFICATIONS_ENABLED, enabled)
+                        .apply()
+                    if (!enabled) {
+                        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                        manager?.cancelAll()
+                    }
                     result.success(null)
                 }
                 else -> result.notImplemented()

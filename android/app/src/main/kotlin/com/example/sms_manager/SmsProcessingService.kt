@@ -67,12 +67,14 @@ class SmsProcessingService : Service() {
                 )
 
                 val badge = SmsCategoryHelper.classify(this, address, body)
-                showSmsNotification(
-                    address = address,
-                    body = body,
-                    simSlot = simSlot,
-                    badge = badge,
-                )
+                if (SmsCategoryHelper.areNotificationsEnabled(this)) {
+                    showSmsNotification(
+                        address = address,
+                        body = body,
+                        simSlot = simSlot,
+                        badge = badge,
+                    )
+                }
             }
         }
 

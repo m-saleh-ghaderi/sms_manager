@@ -12,6 +12,7 @@ import '../localization/locale_controller.dart';
 import '../security/biometric_lock_controller.dart';
 import '../services/category_order_service.dart';
 import '../services/custom_rules_controller.dart';
+import '../services/notifications_controller.dart';
 import '../theme/theme_controller.dart';
 
 /// Lightweight dependency container for app-wide data services.
@@ -30,6 +31,7 @@ class AppDependencies {
     required this.themeController,
     required this.localeController,
     required this.biometricLockController,
+    required this.notificationsController,
     required this.customRulesController,
     required this.reclassifyMessagesUseCase,
     required this.categoryOrderService,
@@ -49,6 +51,7 @@ class AppDependencies {
       deps.themeController.load(),
       deps.localeController.load(),
       deps.biometricLockController.load(),
+      deps.notificationsController.load(),
       deps.customRulesController.load(),
       deps.categoryOrderService.load(),
     ]);
@@ -75,6 +78,7 @@ class AppDependencies {
     final themeController = ThemeController();
     final localeController = LocaleController();
     final biometricLockController = BiometricLockController();
+    final notificationsController = NotificationsController();
     final reclassifyMessagesUseCase = ReclassifyMessagesUseCase(
       repository: messageRepository,
       contactNumbersLoader: contactsSource.getNormalizedNumbers,
@@ -92,6 +96,7 @@ class AppDependencies {
       themeController: themeController,
       localeController: localeController,
       biometricLockController: biometricLockController,
+      notificationsController: notificationsController,
       customRulesController: customRulesController,
       reclassifyMessagesUseCase: reclassifyMessagesUseCase,
       categoryOrderService: categoryOrderService,
@@ -108,6 +113,7 @@ class AppDependencies {
   final ThemeController themeController;
   final LocaleController localeController;
   final BiometricLockController biometricLockController;
+  final NotificationsController notificationsController;
   final CustomRulesController customRulesController;
   final ReclassifyMessagesUseCase reclassifyMessagesUseCase;
   final CategoryOrderService categoryOrderService;

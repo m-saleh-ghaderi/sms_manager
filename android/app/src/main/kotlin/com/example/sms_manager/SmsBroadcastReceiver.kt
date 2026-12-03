@@ -34,17 +34,32 @@ class SmsBroadcastReceiver : BroadcastReceiver() {
             groupedTimestamps.putIfAbsent(address, sms.timestampMillis)
         }
 
+        val notificationsEnabled = SmsCategoryHelper.areNotificationsEnabled(context)
+
         for ((address, bodyBuilder) in groupedBodies) {
             val body = bodyBuilder.toString()
             if (body.isBlank()) continue
             val dateMillis = groupedTimestamps[address] ?: System.currentTimeMillis()
-            SmsProcessingService.start(
-                context = context,
-                address = address,
-                body = body,
-                dateMillis = dateMillis,
-                simSlot = simSlot,
-            )
+            if (notificationsEnabled) {
+                SmsProcessingService.start(
+                    context = context,
+                    address = address,
+                    body = body,
+                    dateMillis = dateMillis,
+                    simSlot = simSlot,
+                )
+            } else {
+                // Silent mode (default): forward directly to Flutter if active
+                // without starting a foreground service or showing any notification.
+                SmsEventBridge.emit(
+                    mapOf(
+                        "address" to address,
+                        "body" to body,
+                        "date" to dateMillis,
+                        "simSlot" to simSlot,
+                    ),
+                )
+            }
         }
     }
 

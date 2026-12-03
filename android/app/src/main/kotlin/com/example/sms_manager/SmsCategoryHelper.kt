@@ -16,12 +16,18 @@ object SmsCategoryHelper {
     const val NATIVE_PREFS_NAME = "sms_manager_native_prefs"
     const val KEY_APP_LANGUAGE = "language"
     const val KEY_CUSTOM_RULES_JSON = "custom_rules_json"
+    const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
 
     data class CategoryBadge(
         val id: String,
         val notificationTitle: String,
         val contactName: String? = null,
     )
+
+    fun areNotificationsEnabled(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
+        return prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false)
+    }
 
     fun isEnglish(context: Context): Boolean {
         val prefs = context.getSharedPreferences(NATIVE_PREFS_NAME, Context.MODE_PRIVATE)
