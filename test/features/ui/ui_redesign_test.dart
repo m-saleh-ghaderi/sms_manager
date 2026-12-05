@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sms_manager/core/localization/app_localizations.dart';
 import 'package:sms_manager/core/localization/locale_controller.dart';
+import 'package:sms_manager/core/permissions/permission_service.dart';
 import 'package:sms_manager/core/services/category_order_service.dart';
 import 'package:sms_manager/core/theme/app_colors.dart';
 import 'package:sms_manager/core/theme/app_semantic_colors.dart';
@@ -22,6 +24,26 @@ import 'package:sms_manager/domain/repositories/message_repository.dart';
 import 'package:sms_manager/features/home/presentation/pages/home_page.dart';
 import 'package:sms_manager/features/inbox/presentation/widgets/message_tile.dart';
 import 'package:sms_manager/features/insights/presentation/pages/insights_page.dart';
+import 'package:sms_manager/features/shell/presentation/pages/app_shell.dart';
+import 'package:sms_manager/features/splash/presentation/pages/splash_page.dart';
+
+class _DeniedPermissionService implements IPermissionService {
+  const _DeniedPermissionService();
+
+  @override
+  Future<bool> hasRequiredPermissions() async => false;
+
+  @override
+  Future<AppPermissionStatus> requestRequiredPermissions() async =>
+      AppPermissionStatus.denied;
+
+  @override
+  Future<AppPermissionStatus> requestNotificationPermission() async =>
+      AppPermissionStatus.denied;
+
+  @override
+  Future<bool> openAppSettingsScreen() async => true;
+}
 
 class _EmptySmsSource implements SmsSource {
   const _EmptySmsSource();
@@ -366,6 +388,103 @@ void main() {
       expect(find.textContaining('تومان'), findsWidgets);
       expect(find.text('واریز'), findsWidgets);
       expect(find.text('برداشت'), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('AppShell uses Option 3 gliding top indicator + pulse animation on tap without NavigationBar or page transition', (tester) async {
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          ShellRoute(
+            builder: (context, state, child) => AppShell(child: child),
+            routes: [
+              GoRoute(
+                path: '/home',
+                pageBuilder: (_, _) => const NoTransitionPage(
+                  child: Center(child: Text('TAB_HOME')),
+                ),
+              ),
+              GoRoute(
+                path: '/insights',
+                pageBuilder: (_, _) => const NoTransitionPage(
+                  child: Center(child: Text('TAB_INSIGHTS')),
+                ),
+              ),
+              GoRoute(
+                path: '/settings',
+                pageBuilder: (_, _) => const NoTransitionPage(
+                  child: Center(child: Text('TAB_SETTINGS')),
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          theme: AppTheme.light,
+          locale: const Locale('fa'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('TAB_HOME'), findsOneWidget);
+      expect(find.byType(AnimatedPositionedDirectional), findsOneWidget);
+
+      final initialStart = tester
+          .widget<AnimatedPositionedDirectional>(
+            find.byType(AnimatedPositionedDirectional),
+          )
+          .start!;
+
+      await tester.tap(find.text('تراکنش‌ها'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TAB_INSIGHTS'), findsOneWidget);
+      final insightsStart = tester
+          .widget<AnimatedPositionedDirectional>(
+            find.byType(AnimatedPositionedDirectional),
+          )
+          .start!;
+      expect(insightsStart, greaterThan(initialStart));
+
+      await tester.tap(find.text('تنظیمات'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('TAB_SETTINGS'), findsOneWidget);
+      final settingsStart = tester
+          .widget<AnimatedPositionedDirectional>(
+            find.byType(AnimatedPositionedDirectional),
+          )
+          .start!;
+      expect(settingsStart, greaterThan(insightsStart));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('SplashPage loads custom Chida app_logo asset cleanly', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('fa'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: const SplashPage(
+            permissionService: _DeniedPermissionService(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(Image), findsOneWidget);
+      expect(find.text('مدیریت پیامک'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

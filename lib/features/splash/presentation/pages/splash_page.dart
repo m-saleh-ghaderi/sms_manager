@@ -101,7 +101,7 @@ class _SplashPageState extends State<SplashPage> {
               children: [
                 const Spacer(flex: 3),
 
-                // Trust Navy layered brand badge
+                // Chida brand logo card
                 TweenAnimationBuilder<double>(
                   tween: Tween(begin: 0.92, end: 1.0),
                   duration: animDuration,
@@ -111,18 +111,15 @@ class _SplashPageState extends State<SplashPage> {
                     child: child,
                   ),
                   child: Container(
-                    width: 108,
-                    height: 108,
+                    width: 112,
+                    height: 112,
+                    padding: const EdgeInsets.all(10),
                     decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: [
-                          semantic.heroStart,
-                          semantic.heroEnd,
-                        ],
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: theme.colorScheme.primary.withValues(alpha: 0.14),
                       ),
-                      borderRadius: BorderRadius.circular(30),
                       boxShadow: [
                         BoxShadow(
                           color: semantic.heroEnd.withValues(alpha: 0.24),
@@ -131,35 +128,10 @@ class _SplashPageState extends State<SplashPage> {
                         ),
                       ],
                     ),
-                    child: Stack(
-                      alignment: Alignment.center,
-                      children: [
-                        Icon(
-                          Icons.mark_chat_unread_rounded,
-                          size: 50,
-                          color: semantic.onHero,
-                        ),
-                        PositionedDirectional(
-                          bottom: 12,
-                          end: 12,
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.secondary,
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: semantic.heroStart,
-                                width: 2,
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.verified_user_rounded,
-                              size: 13,
-                              color: theme.colorScheme.onSecondary,
-                            ),
-                          ),
-                        ),
-                      ],
+                    child: Image.asset(
+                      'assets/images/app_logo.png',
+                      fit: BoxFit.contain,
+                      excludeFromSemantics: true,
                     ),
                   ),
                 ),
