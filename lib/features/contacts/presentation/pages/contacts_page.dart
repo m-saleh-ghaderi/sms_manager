@@ -1,7 +1,7 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/app_feature_flags.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
@@ -80,7 +80,7 @@ class _ContactsPageState extends State<ContactsPage> {
     final deviceNames = await _contactsSource.getContactNamesByPhone();
     if (!mounted) return;
     setState(() {
-      _contactNames = kDebugMode
+      _contactNames = AppFeatureFlags.enableDebugSmsSeeders
           ? {...DebugContactsSmsSeeder.demoContactNames, ...deviceNames}
           : deviceNames;
     });
@@ -183,7 +183,7 @@ class _ContactsPageState extends State<ContactsPage> {
           onPressed: () => context.pop(),
         ),
         actions: [
-          if (kDebugMode)
+          if (AppFeatureFlags.enableDebugSmsSeeders)
             PopupMenuButton<String>(
               icon: const Icon(Icons.science_outlined),
               tooltip: l10n.contactsDebugTooltip,

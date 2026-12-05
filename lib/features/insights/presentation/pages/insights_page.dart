@@ -1,6 +1,6 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import '../../../../core/config/app_feature_flags.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
@@ -116,7 +116,7 @@ class _InsightsPageState extends State<InsightsPage> {
       appBar: AppBar(
         title: Text(context.l10n.insightsTitle),
         actions: [
-          if (kDebugMode)
+          if (AppFeatureFlags.enableDebugSmsSeeders)
             PopupMenuButton<String>(
               icon: const Icon(Icons.science_outlined),
               tooltip: context.l10n.bankDebugTooltip,

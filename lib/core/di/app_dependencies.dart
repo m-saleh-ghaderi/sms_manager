@@ -8,12 +8,14 @@ import '../../data/sync/incoming_sms_handler.dart';
 import '../../data/sync/message_sync_service.dart';
 import '../../domain/repositories/message_repository.dart';
 import '../../domain/usecases/reclassify_messages_usecase.dart';
+import '../config/app_feature_flags.dart';
 import '../localization/locale_controller.dart';
 import '../security/biometric_lock_controller.dart';
 import '../services/category_order_service.dart';
 import '../services/custom_rules_controller.dart';
 import '../services/notifications_controller.dart';
 import '../theme/theme_controller.dart';
+import '../utils/demo_sms_cleaner.dart';
 
 /// Lightweight dependency container for app-wide data services.
 ///
@@ -55,6 +57,9 @@ class AppDependencies {
       deps.customRulesController.load(),
       deps.categoryOrderService.load(),
     ]);
+    if (!AppFeatureFlags.enableDebugSmsSeeders) {
+      await purgeAllDemoSmsData(deps.messageRepository);
+    }
     return deps;
   }
 
