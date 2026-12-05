@@ -119,9 +119,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     context.push(uri);
   }
 
-  void _openOtpCategory() {
+  void _openDiscountCategory() {
     final simQuery = _selectedSim != null ? '?sim=$_selectedSim' : '';
-    context.push('${AppRouter.categoryDetailPath('otp')}$simQuery');
+    context.push('${AppRouter.categoryDetailPath('discount')}$simQuery');
   }
 
   @override
@@ -173,7 +173,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               totalMessages += entry.value.total;
               totalUnread += entry.value.unread;
             }
-            final otpUnread = counts['otp']?.unread ?? 0;
+            final discountUnread = counts['discount']?.unread ?? 0;
 
             final categories = AppConstants.mockCategories.map((cat) {
               final count = counts[cat.id] ?? CategoryCount.zero;
@@ -190,7 +190,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 // Search Bar
                 HomeSearchBar(onTap: _openInboxPage),
 
-                // Hero Summary + Inline SIM Selector + Quick OTP Shortcut
+                // Hero Summary + Inline SIM Selector + Quick Discount Shortcut
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                   child: Container(
@@ -231,11 +231,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                             ),
                             InkWell(
                               borderRadius: BorderRadius.circular(12),
-                              onTap: _openOtpCategory,
+                              onTap: _openDiscountCategory,
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: 10,
-                                  vertical: 7,
+                                  vertical: 8,
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.white.withValues(alpha: 0.14),
@@ -248,15 +248,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
                                     Icon(
-                                      Icons.pin_rounded,
+                                      Icons.local_offer_rounded,
                                       size: 16,
                                       color: semantic.onHero,
                                     ),
                                     const SizedBox(width: 6),
                                     Text(
-                                      otpUnread > 0
-                                          ? '${l10n.homeLatestOtpShortcut} (${l10n.digits(otpUnread)})'
-                                          : l10n.homeLatestOtpShortcut,
+                                      discountUnread > 0
+                                          ? '${l10n.homeDiscountShortcut} (${l10n.digits(discountUnread)})'
+                                          : l10n.homeDiscountShortcut,
                                       style: AppTextStyles.tabular(
                                         theme.textTheme.labelMedium?.copyWith(
                                           color: semantic.onHero,

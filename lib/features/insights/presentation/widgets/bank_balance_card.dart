@@ -14,15 +14,13 @@ class BankBalanceCard extends StatelessWidget {
   const BankBalanceCard({
     super.key,
     required this.portfolio,
-    required this.unit,
-    required this.onUnitChanged,
+    this.unit = CurrencyUnit.toman,
     this.selectedBank,
     this.onSelectBank,
   });
 
   final PortfolioBalanceSummary portfolio;
   final CurrencyUnit unit;
-  final ValueChanged<CurrencyUnit> onUnitChanged;
   final String? selectedBank;
   final ValueChanged<String?>? onSelectBank;
 
@@ -79,57 +77,44 @@ class BankBalanceCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Header row + Currency Unit Switcher
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            // Header row
+            Wrap(
+              spacing: 8,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
-                  child: Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.account_balance_wallet_rounded,
-                        size: 20,
-                        color: semantic.onHeroMuted,
-                      ),
-                      Text(
-                        isSingleBank
-                            ? l10n.singleBankBalanceTitle
-                            : l10n.portfolioBalanceTitle,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: semantic.onHero,
-                        ),
-                      ),
-                      if (isSingleBank)
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            l10n.bankName(selectedBank!),
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: semantic.onHero,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                    ],
+                Icon(
+                  Icons.account_balance_wallet_rounded,
+                  size: 20,
+                  color: semantic.onHeroMuted,
+                ),
+                Text(
+                  isSingleBank
+                      ? l10n.singleBankBalanceTitle
+                      : l10n.portfolioBalanceTitle,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: semantic.onHero,
                   ),
                 ),
-                const SizedBox(width: 8),
-                CurrencyUnitToggle(
-                  unit: unit,
-                  onUnitChanged: onUnitChanged,
-                  onHeroSurface: true,
-                ),
+                if (isSingleBank)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      l10n.bankName(selectedBank!),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: semantic.onHero,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 14),
@@ -336,102 +321,6 @@ class BankBalanceCard extends StatelessWidget {
               ],
             ],
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Shared Toman / Rial segmented pill toggle.
-class CurrencyUnitToggle extends StatelessWidget {
-  const CurrencyUnitToggle({
-    super.key,
-    required this.unit,
-    required this.onUnitChanged,
-    this.onHeroSurface = false,
-  });
-
-  final CurrencyUnit unit;
-  final ValueChanged<CurrencyUnit> onUnitChanged;
-  final bool onHeroSurface;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: onHeroSurface
-            ? Colors.white.withValues(alpha: 0.14)
-            : theme.colorScheme.surface.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      padding: const EdgeInsets.all(3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _UnitPill(
-            label: context.l10n.currencyUnitLabel(CurrencyUnit.toman),
-            selected: unit == CurrencyUnit.toman,
-            onHeroSurface: onHeroSurface,
-            onTap: () => onUnitChanged(CurrencyUnit.toman),
-          ),
-          _UnitPill(
-            label: context.l10n.currencyUnitLabel(CurrencyUnit.rial),
-            selected: unit == CurrencyUnit.rial,
-            onHeroSurface: onHeroSurface,
-            onTap: () => onUnitChanged(CurrencyUnit.rial),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _UnitPill extends StatelessWidget {
-  const _UnitPill({
-    required this.label,
-    required this.selected,
-    required this.onHeroSurface,
-    required this.onTap,
-  });
-
-  final String label;
-  final bool selected;
-  final bool onHeroSurface;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final selectedBg =
-        onHeroSurface ? Colors.white : theme.colorScheme.primary;
-    final selectedFg =
-        onHeroSurface ? const Color(0xFF0F172A) : theme.colorScheme.onPrimary;
-    final unselectedFg =
-        onHeroSurface ? Colors.white.withValues(alpha: 0.85) : theme.colorScheme.onSurface;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: AppSemanticColors.motionDuration(
-            context,
-            const Duration(milliseconds: 180),
-          ),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-          decoration: BoxDecoration(
-            color: selected ? selectedBg : Colors.transparent,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Text(
-            label,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: selected ? selectedFg : unselectedFg,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
         ),
       ),
     );

@@ -27,7 +27,7 @@ import '../widgets/shamsi_date_range_dialog.dart';
 /// - Dynamic bank filter chips ("همه بانک‌ها" + banks found in user's SMS)
 /// - Total or per-bank (with per-card breakdown) balance card
 /// - Shamsi time-range presets and custom Shamsi range picker
-/// - Toman (default) / Rial quick currency switcher
+/// - Amounts formatted consistently in Toman
 /// - Dual-SIM filtering (`همه`, `سیم ۱`, `سیم ۲`)
 /// - Monthly deposit vs withdrawal bar chart & interactive transaction list
 class InsightsPage extends StatefulWidget {
@@ -52,7 +52,7 @@ class _InsightsPageState extends State<InsightsPage> {
 
   InsightsTimeFilter _timeFilter = InsightsTimeFilter.last6Months;
   InsightsTxFilter _txFilter = InsightsTxFilter.all;
-  CurrencyUnit _currencyUnit = CurrencyUnit.toman;
+  static const CurrencyUnit _currencyUnit = CurrencyUnit.toman;
   String? _selectedBank;
   int? _selectedSim;
   JalaliDate? _customStart;
@@ -308,8 +308,6 @@ class _InsightsPageState extends State<InsightsPage> {
                                   unit: _currencyUnit,
                                   onSelectBank: (bank) =>
                                       setState(() => _selectedBank = bank),
-                                  onUnitChanged: (unit) =>
-                                      setState(() => _currencyUnit = unit),
                                 ),
                                 const SizedBox(height: 12),
 

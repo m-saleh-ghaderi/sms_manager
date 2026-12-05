@@ -208,13 +208,13 @@ void main() {
         ),
         MessageEntity(
           smsId: 2,
-          address: 'OTP',
-          normalizedAddress: 'OTP',
-          body: 'رمز پویا: ۱۲۳۴۵۶',
+          address: 'SNAPP',
+          normalizedAddress: 'SNAPP',
+          body: 'کد تخفیف ۵۰ درصدی: OFF50',
           date: DateTime(2026, 12, 1),
           isRead: false,
           simSlot: 2,
-          primaryCategory: 'otp',
+          primaryCategory: 'discount',
         ),
       ]);
       addTearDown(repo.dispose);
@@ -249,10 +249,11 @@ void main() {
       // Dead tune icon button was removed from HomeSearchBar.
       expect(find.byIcon(Icons.tune), findsNothing);
       expect(find.byIcon(Icons.tune_rounded), findsNothing);
-      // Hero summary shows unread/total counts and OTP shortcut.
+      // Hero summary shows unread/total counts and Discount Codes shortcut.
       expect(find.text('خوانده‌نشده'), findsOneWidget);
       expect(find.text('کل پیام‌ها'), findsOneWidget);
-      expect(find.textContaining('کدهای تأیید'), findsOneWidget);
+      expect(find.text('کد تخفیف (۱)'), findsOneWidget);
+      expect(find.textContaining('کدهای تأیید'), findsNothing);
 
       // Toggle Edit Order mode and move first card down using single-tap accessible button.
       await tester.tap(find.byTooltip('ویرایش ترتیب پوشه‌ها'));
@@ -360,6 +361,9 @@ void main() {
 
       expect(find.text('مجموع کل موجودی بانک‌ها'), findsOneWidget);
       expect(find.text('تراکنش‌های بانکی (۱)'), findsOneWidget);
+      expect(find.text('تومان'), findsNothing);
+      expect(find.text('ریال'), findsNothing);
+      expect(find.textContaining('تومان'), findsWidgets);
       expect(find.text('واریز'), findsWidgets);
       expect(find.text('برداشت'), findsWidgets);
       expect(tester.takeException(), isNull);

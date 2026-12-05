@@ -980,7 +980,7 @@ class AppLocalizations {
   String get builtInBadge => _pick('پیش‌فرض', 'Built-in');
   String get unreadSummaryLabel => _pick('خوانده‌نشده', 'Unread');
   String get totalMessagesShortLabel => _pick('کل پیام‌ها', 'Total');
-  String get homeLatestOtpShortcut => _pick('کدهای تأیید', 'OTP Codes');
+  String get homeDiscountShortcut => _pick('کد تخفیف', 'Discount Codes');
   String get editOrderTooltip =>
       _pick('ویرایش ترتیب پوشه‌ها', 'Edit folder order');
   String get doneEditingTooltip => _pick('پایان چیدمان', 'Done');
