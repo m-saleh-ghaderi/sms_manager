@@ -120,8 +120,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _openDiscountCategory() {
-    final simQuery = _selectedSim != null ? '?sim=$_selectedSim' : '';
-    context.push('${AppRouter.categoryDetailPath('discount')}$simQuery');
+    context.go(AppRouter.discountsPath);
   }
 
   @override

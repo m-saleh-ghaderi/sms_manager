@@ -23,7 +23,8 @@ class AppShell extends StatelessWidget {
   int _currentIndex(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
     if (location.startsWith(AppRouter.insightsPath)) return 1;
-    if (location.startsWith(AppRouter.settingsPath)) return 2;
+    if (location.startsWith(AppRouter.discountsPath)) return 2;
+    if (location.startsWith(AppRouter.settingsPath)) return 3;
     return 0; // Default to home
   }
 
@@ -35,6 +36,8 @@ class AppShell extends StatelessWidget {
       case 1:
         context.go(AppRouter.insightsPath);
       case 2:
+        context.go(AppRouter.discountsPath);
+      case 3:
         context.go(AppRouter.settingsPath);
     }
   }
@@ -59,6 +62,11 @@ class AppShell extends StatelessWidget {
             icon: Icons.insights_outlined,
             selectedIcon: Icons.insights_rounded,
             label: l10n.navInsights,
+          ),
+          _NavItemData(
+            icon: Icons.local_offer_outlined,
+            selectedIcon: Icons.local_offer_rounded,
+            label: l10n.navDiscounts,
           ),
           _NavItemData(
             icon: Icons.settings_outlined,

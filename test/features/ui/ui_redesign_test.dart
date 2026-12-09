@@ -491,6 +491,12 @@ void main() {
                 ),
               ),
               GoRoute(
+                path: '/discounts',
+                pageBuilder: (_, _) => const NoTransitionPage(
+                  child: Center(child: Text('TAB_DISCOUNTS')),
+                ),
+              ),
+              GoRoute(
                 path: '/settings',
                 pageBuilder: (_, _) => const NoTransitionPage(
                   child: Center(child: Text('TAB_SETTINGS')),
@@ -535,6 +541,16 @@ void main() {
           .start!;
       expect(insightsStart, greaterThan(initialStart));
 
+      await tester.tap(find.text('تخفیفات'));
+      await tester.pumpAndSettle();
+      expect(find.text('TAB_DISCOUNTS'), findsOneWidget);
+      final discountsStart = tester
+          .widget<AnimatedPositionedDirectional>(
+            find.byType(AnimatedPositionedDirectional),
+          )
+          .start!;
+      expect(discountsStart, greaterThan(insightsStart));
+
       await tester.tap(find.text('تنظیمات'));
       await tester.pumpAndSettle();
 
@@ -544,7 +560,7 @@ void main() {
             find.byType(AnimatedPositionedDirectional),
           )
           .start!;
-      expect(settingsStart, greaterThan(insightsStart));
+      expect(settingsStart, greaterThan(discountsStart));
       expect(tester.takeException(), isNull);
     });
 

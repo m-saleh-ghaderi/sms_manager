@@ -381,9 +381,18 @@ object SmsCategoryHelper {
     }
 
     private fun matchesDiscount(compactText: String, spacedText: String): Boolean {
-        return matchesAny(compactText, spacedText, discountPhrases) ||
-            discountPercentRegex.containsMatchIn(compactText) ||
-            discountPercentRegex.containsMatchIn(spacedText)
+        if (matchesAny(compactText, spacedText, discountPhrases)) return true
+        if (discountPercentRegex.containsMatchIn(compactText) ||
+            discountPercentRegex.containsMatchIn(spacedText)) {
+            return true
+        }
+        if (discountAmountPhraseRegex.containsMatchIn(compactText) ||
+            discountAmountPhraseRegex.containsMatchIn(spacedText)) {
+            return true
+        }
+        return (compactText.contains("تخفیف") || spacedText.contains("تخفیف")) &&
+            (explicitPromoCodeRegex.containsMatchIn(compactText) ||
+                explicitPromoCodeRegex.containsMatchIn(spacedText))
     }
 
     private fun matchesBank(compactText: String, spacedText: String, addr: String): Boolean {
@@ -493,6 +502,13 @@ object SmsCategoryHelper {
     private val installmentCountRegex = Regex("\\d+\\s*قسطه?")
     private val discountPercentRegex = Regex(
         "(?:\\d{1,3}\\s*[%٪]\\s*(?:off|تخفیف)|[%٪]\\s*\\d{1,3}\\s*(?:off|تخفیف)|(?:off|تخفیف)\\s*[:=]?\\s*\\d{1,3}\\s*[%٪])",
+        RegexOption.IGNORE_CASE,
+    )
+    private val discountAmountPhraseRegex = Regex(
+        "(?:\\d+\\s*(?:هزار|میلیون)\\s*(?:تومان|تومن|تومانی|تومنی|ریال|ریالی)\\s*(?:تخفیف|هدیه)|تخفیف\\s+\\d+\\s*(?:هزار|میلیون)\\s*(?:تومان|تومن|تومانی|تومنی|ریال|ریالی))",
+    )
+    private val explicitPromoCodeRegex = Regex(
+        "(?:کد|code)\\s*[:=]\\s*[a-z0-9][a-z0-9_-]{2,}",
         RegexOption.IGNORE_CASE,
     )
     private val suspiciousLinkRegex = Regex(

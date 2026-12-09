@@ -79,7 +79,7 @@ class MessageSyncService {
     this.nowProvider,
   });
 
-  static const int currentClassifierVersion = 3;
+  static const int currentClassifierVersion = 4;
   static const String classifierVersionPrefsKey = 'classifier_rules_version_v1';
 
   static const String historyOneYearCompletedPrefsKey =

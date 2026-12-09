@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../features/category/presentation/pages/category_page.dart';
 import '../../features/contacts/presentation/pages/contact_chat_page.dart';
 import '../../features/contacts/presentation/pages/contacts_page.dart';
+import '../../features/discounts/presentation/pages/discounts_page.dart';
 import '../../features/home/presentation/pages/home_page.dart';
 import '../../features/inbox/presentation/pages/raw_inbox_page.dart';
 import '../../features/insights/presentation/pages/insights_page.dart';
@@ -34,6 +35,7 @@ abstract final class AppRouter {
   static const String lockPath = '/lock';
   static const String homePath = '/home';
   static const String insightsPath = '/insights';
+  static const String discountsPath = '/discounts';
   static const String settingsPath = '/settings';
   static const String customRulesPath = '/settings/rules';
   static const String inboxPath = '/inbox';
@@ -160,6 +162,12 @@ abstract final class AppRouter {
                   autoPrompt: autoPromptLock,
                   child: const InsightsPage(),
                 ),
+              ),
+            ),
+            GoRoute(
+              path: discountsPath,
+              pageBuilder: (context, state) => const NoTransitionPage(
+                child: DiscountsPage(),
               ),
             ),
             GoRoute(

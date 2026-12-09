@@ -845,11 +845,31 @@ class MessageClassifier {
     caseSensitive: false,
   );
 
+  /// Matches Toman/Rial discount amounts like "۵۰ هزار تومان تخفیف" or "تخفیف ۱۰۰ هزار تومانی".
+  static final _discountAmountPhraseRegex = RegExp(
+    r'(?:\d+\s*(?:هزار|میلیون)\s*(?:تومان|تومن|تومانی|تومنی|ریال|ریالی)\s*(?:تخفیف|هدیه)|تخفیف\s+\d+\s*(?:هزار|میلیون)\s*(?:تومان|تومن|تومانی|تومنی|ریال|ریالی))',
+  );
+
+  /// Matches promo codes in messages that mention تخفیف/off even without literal "کد تخفیف".
+  static final _explicitPromoCodeRegex = RegExp(
+    r'(?:کد|code)\s*[:=]\s*[a-z0-9][a-z0-9_-]{2,}',
+    caseSensitive: false,
+  );
+
   bool _matchesDiscount(String text, [String? spacedText]) {
     final spaced = spacedText ?? text;
     if (_hasAnyPhrase(text, spaced, _discountPhrases)) return true;
-    return _discountPercentRegex.hasMatch(text) ||
-        _discountPercentRegex.hasMatch(spaced);
+    if (_discountPercentRegex.hasMatch(text) ||
+        _discountPercentRegex.hasMatch(spaced)) {
+      return true;
+    }
+    if (_discountAmountPhraseRegex.hasMatch(text) ||
+        _discountAmountPhraseRegex.hasMatch(spaced)) {
+      return true;
+    }
+    return (text.contains('تخفیف') || spaced.contains('تخفیف')) &&
+        (_explicitPromoCodeRegex.hasMatch(text) ||
+            _explicitPromoCodeRegex.hasMatch(spaced));
   }
 
   // ─────────────────────── SUSPICIOUS ────────────────────────

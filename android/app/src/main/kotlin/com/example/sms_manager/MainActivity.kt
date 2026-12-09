@@ -113,6 +113,31 @@ class MainActivity : FlutterActivity() {
                         }
                     }
                 }
+                "openUrl" -> {
+                    val rawUrl = call.argument<String>("url")?.trim().orEmpty()
+                    val normalizedUrl = if (rawUrl.startsWith("http://", ignoreCase = true) ||
+                        rawUrl.startsWith("https://", ignoreCase = true)
+                    ) {
+                        rawUrl
+                    } else if (rawUrl.isNotEmpty()) {
+                        "https://$rawUrl"
+                    } else {
+                        ""
+                    }
+                    if (normalizedUrl.isEmpty()) {
+                        result.success(false)
+                    } else {
+                        try {
+                            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(viewIntent)
+                            result.success(true)
+                        } catch (_: Exception) {
+                            result.success(false)
+                        }
+                    }
+                }
                 "setAppLanguage" -> {
                     val language = call.argument<String>("language") ?: "fa"
                     getSharedPreferences(SmsCategoryHelper.NATIVE_PREFS_NAME, Context.MODE_PRIVATE)

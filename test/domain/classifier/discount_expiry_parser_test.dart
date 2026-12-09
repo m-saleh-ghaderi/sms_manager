@@ -132,6 +132,20 @@ void main() {
         receivedAt: DateTime(2026, 11, 25, 10, 0),
       );
       expect(oneWeek.isExpiredAt(now), isFalse);
+
+      final colloquialRemaining = parser.parse(
+        body: 'بیمه شخص ثالث شما تنها ۵ روز دیگه اعتبار داره!',
+        receivedAt: DateTime(2026, 11, 26, 10, 0),
+      );
+      expect(colloquialRemaining.hasExpiry, isTrue);
+      expect(colloquialRemaining.isExpiredAt(now), isFalse);
+
+      final colloquialHoursGone = parser.parse(
+        body: 'فقط 24 ساعت مونده!',
+        receivedAt: DateTime(2026, 11, 26, 12, 0),
+      );
+      expect(colloquialHoursGone.hasExpiry, isTrue);
+      expect(colloquialHoursGone.isExpiredAt(now), isTrue);
     });
 
     test('treats messages without expiry or unrelated 24h mentions as active',

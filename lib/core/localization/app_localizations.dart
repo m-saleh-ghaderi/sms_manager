@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
+import '../../domain/classifier/discount_offer_extractor.dart';
 import '../../domain/entities/custom_rule.dart';
 import '../../domain/entities/financial_insights.dart';
 import '../security/biometric_lock_controller.dart';
@@ -105,6 +106,7 @@ class AppLocalizations {
 
   String get navHome => _pick('خانه', 'Home');
   String get navInsights => _pick('تراکنش‌ها', 'Insights');
+  String get navDiscounts => _pick('تخفیفات', 'Discounts');
   String get navSettings => _pick('تنظیمات', 'Settings');
 
   // ── Splash Screen ──
@@ -344,6 +346,80 @@ class AppLocalizations {
         '${digits(deleted)} پیامک تخفیف آزمایشی حذف شد',
         'Removed $deleted demo discount messages',
       );
+
+  // ── Active Discounts Tab ──
+
+  String get discountsTabTitle => _pick('تخفیفات فعال', 'Active Discounts');
+  String discountsActiveCountSubtitle(int count) => _pick(
+        '${digits(count)} تخفیف فعال در پیامک‌ها',
+        '$count active discounts available',
+      );
+  String get discountsSearchHint => _pick(
+        'جستجو در نام فروشگاه، کد یا موضوع تخفیف...',
+        'Search store, code, or offer...',
+      );
+  String discountsAllBrandsChip(int count) =>
+      _pick('همه برندها (${digits(count)})', 'All Brands ($count)');
+  String get discountsAllTopicsChip => _pick('همه موضوعات', 'All Topics');
+  String discountTopicLabel(DiscountTopic topic) {
+    return switch (topic) {
+      DiscountTopic.food => _pick('غذا و سوپرمارکت', 'Food & Grocery'),
+      DiscountTopic.transport => _pick('تاکسی و سفر', 'Ride & Travel'),
+      DiscountTopic.insurance => _pick('بیمه', 'Insurance'),
+      DiscountTopic.shopping => _pick('خرید آنلاین', 'Online Shopping'),
+      DiscountTopic.digital => _pick('آموزش و سرگرمی', 'Learning & Media'),
+      DiscountTopic.other => _pick('سایر', 'Other'),
+    };
+  }
+
+  String get discountsHasCodeFilter => _pick('دارای کد', 'With Code');
+  String get discountsExpiringSoonFilter =>
+      _pick('رو به اتمام', 'Expiring Soon');
+  String get discountsSortNearest =>
+      _pick('نزدیک‌ترین به انقضا', 'Expiring Soonest');
+  String get discountsSortNewest => _pick('جدیدترین پیامک', 'Newest First');
+  String get discountsSortTooltip => _pick('مرتب‌سازی', 'Sort');
+
+  String discountCopyCodeLabel(String code) =>
+      _pick('کپی کد: $code', 'Copy: $code');
+  String discountCodeCopied(String code) => _pick(
+        'کد تخفیف $code در حافظه کپی شد',
+        'Promo code $code copied to clipboard',
+      );
+  String get discountOpenLinkLabel => _pick('مشاهده / خرید', 'Open Link');
+  String get discountOpenLinkFailed => _pick(
+        'امکان باز کردن لینک وجود ندارد',
+        'Could not open this link',
+      );
+  String get discountOtherStore => _pick('فروشگاه', 'Store');
+  String get discountRecent30DaysLabel =>
+      _pick('ثبت‌شده در ۳۰ روز اخیر', 'Received in last 30 days');
+  String get discountExpiresToday => _pick('فقط تا پایان امروز', 'Ends today');
+  String get discountExpiresTomorrow =>
+      _pick('فقط تا فردا', 'Ends tomorrow');
+  String discountExpiresInDays(int days) =>
+      _pick('${digits(days)} روز مانده', '$days days left');
+  String discountExpiresInHours(int hours) =>
+      _pick('${digits(hours)} ساعت مانده', '$hours hours left');
+
+  String get discountsEmptyTitle => _pick(
+        'تخفیف فعالی پیدا نشد',
+        'No active discounts found',
+      );
+  String get discountsEmptySubtitle => _pick(
+        'تخفیف‌های معتبر پیامک‌های شما به‌صورت خودکار اینجا دسته‌بندی می‌شوند.',
+        'Valid discount SMS offers from your inbox appear here automatically.',
+      );
+  String get discountsEmptyFilterTitle => _pick(
+        'تخفیفی با این فیلتر پیدا نشد',
+        'No matching active discounts',
+      );
+  String get discountsEmptyFilterSubtitle => _pick(
+        'عبارت جستجو یا فیلتر برند و موضوع را تغییر دهید.',
+        'Try clearing your search or changing brand/topic filters.',
+      );
+  String get discountsClearFilters =>
+      _pick('پاک کردن فیلترها', 'Clear Filters');
 
   // ── Contacts & Chat ──
 
