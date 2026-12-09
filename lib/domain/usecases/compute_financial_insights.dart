@@ -14,6 +14,7 @@ class ComputeFinancialInsights {
     var totalCredit = 0;
     var totalDebit = 0;
     var txCount = 0;
+    final transactions = <MessageEntity>[];
 
     final buckets = <String, _MutableMonthBucket>{};
 
@@ -34,6 +35,7 @@ class ComputeFinancialInsights {
       final amount = msg.amountRial ?? 0;
       if (amount > 0 && msg.txType != null) {
         txCount++;
+        transactions.add(msg);
         final jDate = JalaliDate.fromDateTime(msg.date);
         final key = _monthKey(jDate.year, jDate.month);
         final bucket = buckets.putIfAbsent(
@@ -78,7 +80,7 @@ class ComputeFinancialInsights {
             ),
           )
           .toList(),
-      transactions: bankMessages,
+      transactions: transactions,
     );
   }
 

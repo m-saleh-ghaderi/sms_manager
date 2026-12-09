@@ -301,7 +301,15 @@ class MessageClassifier {
     'حجم باقیمانده',
     'درخواست اعتبار',
     'شارژ',
+    'اینترنت رایگان',
+    'گیگ اینترنت',
+    'گیگابایت',
+    'مگابایت',
   ];
+
+  static final _carrierPackageRegex = RegExp(
+    r'بسته\s+(?:\S+\s+){0,3}(?:اینترنت|مکالمه)',
+  );
 
   static const _carrierBrands = [
     'ایرانسل',
@@ -319,8 +327,12 @@ class MessageClassifier {
 
   static final _installmentCountRegex = RegExp(r'\d+\s*قسطه?');
 
+  /// USSD short codes (e.g. `*141*4444#`, `*555*1*4#`) stripped prior to
+  /// masked card detection so `*4444#` is never mistaken for card `*4444`.
+  static final _ussdCodeRegex = RegExp(r'\*\d[\d*]*#');
+
   /// Regex matching card numbers like *1234, **1234, ***1234, ****1234
-  static final _cardStarRegex = RegExp(r'\*{1,4}(\d{4})');
+  static final _cardStarRegex = RegExp(r'\*{1,4}(\d{4})(?![\d#])');
 
   /// Regex matching masked 16-digit PAN like `6037-****-****-4532` or `کارت 4532`
   static final _cardKeywordRegex = RegExp(
@@ -377,8 +389,12 @@ class MessageClassifier {
     'unsub',
   ];
 
+  static final _promoOptOutRegex = RegExp(r'لغو\s*[:=]?\s*11');
+
   bool _hasPromoOptOut(String text, String spacedText) {
-    return _hasAnyPhrase(text, spacedText, _promoOptOutPhrases);
+    return _hasAnyPhrase(text, spacedText, _promoOptOutPhrases) ||
+        _promoOptOutRegex.hasMatch(text) ||
+        _promoOptOutRegex.hasMatch(spacedText);
   }
 
   bool _hasInstallmentAd(String text, String spacedText) {
@@ -391,13 +407,38 @@ class MessageClassifier {
     final hasOperatorBrand = _hasAnyPhrase(text, spacedText, _carrierBrands) ||
         _operatorSenders.any((s) => addr == s || addr.startsWith('$s '));
     if (!hasOperatorBrand) return false;
-    return _hasAnyPhrase(text, spacedText, _carrierWalletTerms);
+    return _hasAnyPhrase(text, spacedText, _carrierWalletTerms) ||
+        _carrierPackageRegex.hasMatch(text) ||
+        _carrierPackageRegex.hasMatch(spacedText);
   }
 
+  static String _stripUssdCodes(String input) =>
+      input.replaceAll(_ussdCodeRegex, ' ');
+
   bool _hasCardSignal(String text, String spacedText) {
-    return _cardStarRegex.hasMatch(text) ||
-        _cardKeywordRegex.hasMatch(text) ||
-        _cardKeywordRegex.hasMatch(spacedText);
+    final safeText = _stripUssdCodes(text);
+    final safeSpaced = _stripUssdCodes(spacedText);
+    return _cardStarRegex.hasMatch(safeText) ||
+        _cardKeywordRegex.hasMatch(safeText) ||
+        _cardKeywordRegex.hasMatch(safeSpaced);
+  }
+
+  static int? _parsePositiveAmountDigits(RegExpMatch match) {
+    final rawAmount =
+        (match.group(2) ?? '').replaceAll(RegExp(r'[,\./]+$'), '');
+    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\./]'), '');
+    final amount = int.tryParse(cleanedAmount);
+    if (amount == null || amount <= 0) return null;
+    return amount;
+  }
+
+  bool _hasPositiveAmountSignal(String text, String spacedText) {
+    return _amountRegex
+            .allMatches(text)
+            .any((m) => _parsePositiveAmountDigits(m) != null) ||
+        _amountRegex
+            .allMatches(spacedText)
+            .any((m) => _parsePositiveAmountDigits(m) != null);
   }
 
   bool _hasNonBankShopSignal(String text, String spacedText) {
@@ -430,7 +471,7 @@ class MessageClassifier {
         _balanceRegex.hasMatch(spacedText);
     final hasStrongBalance = _strongBalanceCueRegex.hasMatch(text) ||
         _strongBalanceCueRegex.hasMatch(spacedText);
-    final hasAmount = _amountRegex.hasMatch(text);
+    final hasAmount = _hasPositiveAmountSignal(text, spacedText);
     final hasCoreBankPhrase = _hasAnyPhrase(text, spacedText, _coreBankPhrases) ||
         _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
     final hasLoanPhrase =
@@ -939,8 +980,11 @@ class MessageClassifier {
       txType = TransactionType.debit;
     }
 
-    // Extract amount (prefer an amount not preceded by balance keywords like مانده/موجودی)
-    final matches = _amountRegex.allMatches(text).toList();
+    // Extract positive amount (prefer an amount not preceded by balance keywords like مانده/موجودی)
+    final matches = _amountRegex
+        .allMatches(text)
+        .where((m) => _parsePositiveAmountDigits(m) != null)
+        .toList();
     if (matches.isEmpty) return null;
 
     RegExpMatch? selectedMatch;
@@ -963,13 +1007,11 @@ class MessageClassifier {
     }
     final match = selectedMatch ?? matches.first;
 
+    final amount = _parsePositiveAmountDigits(match);
+    if (amount == null) return null;
+
     final signPrefix = match.group(1) ?? '';
-    final rawAmount =
-        (match.group(2) ?? '').replaceAll(RegExp(r'[,\./]+$'), '');
     final signSuffix = match.group(3) ?? '';
-    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\./]'), '');
-    final amount = int.tryParse(cleanedAmount);
-    if (amount == null || amount <= 0) return null;
 
     // Fallback direction from inline +/- sign (e.g. Bank Melli `2,500,000- ریال`)
     if (txType == null) {
@@ -1010,10 +1052,11 @@ class MessageClassifier {
   }
 
   String? _parseCardTail(String text) {
-    final starMatch = _cardStarRegex.firstMatch(text);
+    final cardSafe = _stripUssdCodes(text);
+    final starMatch = _cardStarRegex.firstMatch(cardSafe);
     if (starMatch != null) return starMatch.group(1);
 
-    final keywordMatch = _cardKeywordRegex.firstMatch(text);
+    final keywordMatch = _cardKeywordRegex.firstMatch(cardSafe);
     if (keywordMatch != null) {
       return keywordMatch.group(1) ?? keywordMatch.group(2);
     }

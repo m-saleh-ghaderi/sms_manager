@@ -196,12 +196,12 @@ object SmsCategoryHelper {
             when (ch) {
                 'ي', 'ى', 'ئ' -> sb.append('ی')
                 'ك' -> sb.append('ک')
-                'ة' -> sb.append('ه')
+                'ة', 'ۀ' -> sb.append('ه')
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
                 '\u066C' -> sb.append(',')
-                '\u200C', '\u200F', '\u200E' -> Unit
+                '\u0654', '\u200C', '\u200F', '\u200E' -> Unit
                 else -> sb.append(ch.lowercaseChar())
             }
         }
@@ -296,11 +296,12 @@ object SmsCategoryHelper {
             when (ch) {
                 'ي', 'ى', 'ئ' -> sb.append('ی')
                 'ك' -> sb.append('ک')
-                'ة' -> sb.append('ه')
+                'ة', 'ۀ' -> sb.append('ه')
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
                 '\u066C' -> sb.append(',')
+                '\u0654' -> Unit
                 '\u200C', '\u200F', '\u200E' -> sb.append(' ')
                 else -> sb.append(ch.lowercaseChar())
             }
@@ -331,7 +332,9 @@ object SmsCategoryHelper {
     }
 
     private fun hasPromoOptOut(compactText: String, spacedText: String): Boolean {
-        return matchesAny(compactText, spacedText, promoOptOuts)
+        return matchesAny(compactText, spacedText, promoOptOuts) ||
+            promoOptOutRegex.containsMatchIn(compactText) ||
+            promoOptOutRegex.containsMatchIn(spacedText)
     }
 
     private fun hasInstallmentAd(compactText: String, spacedText: String): Boolean {
@@ -344,13 +347,29 @@ object SmsCategoryHelper {
         val hasOperatorBrand = matchesAny(compactText, spacedText, carrierBrands) ||
             operatorSenders.any { addr == it || addr.startsWith("$it ") }
         if (!hasOperatorBrand) return false
-        return matchesAny(compactText, spacedText, carrierWalletTerms)
+        return matchesAny(compactText, spacedText, carrierWalletTerms) ||
+            carrierPackageRegex.containsMatchIn(compactText) ||
+            carrierPackageRegex.containsMatchIn(spacedText)
     }
 
     private fun hasCardSignal(compactText: String, spacedText: String): Boolean {
-        return cardTailRegex.containsMatchIn(compactText) ||
-            cardKeywordRegex.containsMatchIn(compactText) ||
-            cardKeywordRegex.containsMatchIn(spacedText)
+        val safeCompact = ussdCodeRegex.replace(compactText, " ")
+        val safeSpaced = ussdCodeRegex.replace(spacedText, " ")
+        return cardTailRegex.containsMatchIn(safeCompact) ||
+            cardKeywordRegex.containsMatchIn(safeCompact) ||
+            cardKeywordRegex.containsMatchIn(safeSpaced)
+    }
+
+    private fun hasPositiveAmountSignal(compactText: String, spacedText: String): Boolean {
+        return amountRegex.findAll(compactText).any { parsePositiveAmountDigits(it) != null } ||
+            amountRegex.findAll(spacedText).any { parsePositiveAmountDigits(it) != null }
+    }
+
+    private fun parsePositiveAmountDigits(match: MatchResult): Long? {
+        val raw = match.groupValues.getOrElse(2) { "" }.replace(Regex("[,./]+$"), "")
+        val cleaned = raw.replace(Regex("[,./]"), "")
+        val amount = cleaned.toLongOrNull() ?: return null
+        return if (amount > 0L) amount else null
     }
 
     private fun hasKnownBank(compactText: String, spacedText: String, addr: String): Boolean {
@@ -374,7 +393,7 @@ object SmsCategoryHelper {
             balanceRegex.containsMatchIn(spacedText)
         val hasStrongBalance = strongBalanceCueRegex.containsMatchIn(compactText) ||
             strongBalanceCueRegex.containsMatchIn(spacedText)
-        val hasAmount = amountRegex.containsMatchIn(compactText)
+        val hasAmount = hasPositiveAmountSignal(compactText, spacedText)
         val hasCorePhrase = matchesAny(compactText, spacedText, coreBankPhrases) ||
             matchesAnyWord(compactText, spacedText, bankWordPhrases)
         val hasLoanPhrase = matchesAnyWord(compactText, spacedText, bankLoanPhrases)
@@ -452,7 +471,10 @@ object SmsCategoryHelper {
     }
 
     private val otpRegex = Regex("(?:code|کد|رمز)\\s*[:=]?\\s*\\d{4,8}", RegexOption.IGNORE_CASE)
-    private val cardTailRegex = Regex("\\*{1,4}\\d{4}")
+    private val ussdCodeRegex = Regex("\\*\\d[\\d*]*#")
+    private val cardTailRegex = Regex("\\*{1,4}\\d{4}(?![\\d#])")
+    private val promoOptOutRegex = Regex("لغو\\s*[:=]?\\s*11")
+    private val carrierPackageRegex = Regex("بسته\\s+(?:\\S+\\s+){0,3}(?:اینترنت|مکالمه)")
     private val cardKeywordRegex = Regex(
         "(?:\\b\\d{4}[-\\s*]{1,4}(?:\\*{4}|x{4})[-\\s*]{1,4}(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})(?!\\d|\\s*(?:ریال|ريال|تومان|تومن)))",
     )
@@ -520,6 +542,7 @@ object SmsCategoryHelper {
     private val carrierWalletTerms = listOf(
         "جیب جت", "جیبجت", "بسته اینترنت", "بسته مکالمه",
         "ترافیک اینترنت", "حجم رایگان", "حجم باقیمانده", "درخواست اعتبار", "شارژ",
+        "اینترنت رایگان", "گیگ اینترنت", "گیگابایت", "مگابایت",
     )
 
     private val bankMarketingPhrases = listOf("قرعه کشی", "نصب اپلیکیشن", "جشنواره")

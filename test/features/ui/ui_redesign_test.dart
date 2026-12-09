@@ -391,6 +391,76 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets(
+        'InsightsPage hides non-deposit/non-withdrawal bank messages from Transactions list',
+        (tester) async {
+      final now = DateTime.now();
+      final repo = _FakeUiRepository([
+        MessageEntity(
+          smsId: 201,
+          address: 'BANKMELLAT',
+          normalizedAddress: 'BANKMELLAT',
+          body: 'بانک ملت برداشت 1,000,000 ریال *4532 مانده 8,000,000 ریال',
+          date: now.subtract(const Duration(days: 1)),
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          amountRial: 1000000,
+          balanceRial: 8000000,
+          txType: TransactionType.debit,
+          cardTail: '4532',
+        ),
+        MessageEntity(
+          smsId: 202,
+          address: 'BANKMELLAT',
+          normalizedAddress: 'BANKMELLAT',
+          body: 'بانک ملت مانده حساب *4532: 8,500,000 ریال',
+          date: now,
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          balanceRial: 8500000,
+          cardTail: '4532',
+        ),
+        MessageEntity(
+          smsId: 203,
+          address: '985000',
+          normalizedAddress: '985000',
+          body: 'اطلاعیه غیرمالی بانکی بدون مبلغ',
+          date: now,
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+        ),
+      ]);
+      addTearDown(repo.dispose);
+
+      final sync = MessageSyncService(
+        smsSource: const _EmptySmsSource(),
+        contactsSource: const _EmptyContactsSource(),
+        messageRepository: repo,
+      );
+
+      await tester.pumpWidget(
+        MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: MaterialApp(
+            theme: AppTheme.light,
+            locale: const Locale('fa'),
+            supportedLocales: LocaleController.supportedLocales,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            home: InsightsPage(repository: repo, syncService: sync),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('تراکنش‌های بانکی (۱)'), findsOneWidget);
+      expect(find.text('اطلاع‌رسانی بانکی'), findsNothing);
+      expect(find.textContaining('اطلاعیه غیرمالی'), findsNothing);
+      expect(find.textContaining('۸۵۰,۰۰۰ تومان'), findsWidgets);
+    });
+
     testWidgets('AppShell uses Option 3 gliding top indicator + pulse animation on tap without NavigationBar or page transition', (tester) async {
       final router = GoRouter(
         initialLocation: '/home',

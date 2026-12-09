@@ -25,16 +25,19 @@ String normalizeDigits(String input) {
   return buffer.toString();
 }
 
-/// Normalizes Arabic ي and ك to Persian ی and ک.
+/// Normalizes Arabic ي and ك (plus ezafe ۀ/ٔ) to standard Persian characters.
 String unifyArabicPersian(String input) {
   return input
       .replaceAll('ي', 'ی')
       .replaceAll('ك', 'ک')
       .replaceAll('ة', 'ه')
+      .replaceAll('ۀ', 'ه')
+      .replaceAll('\u0654', '')
       .replaceAll('ؤ', 'و')
       .replaceAll('إ', 'ا')
       .replaceAll('أ', 'ا')
-      .replaceAll('آ', 'ا');
+      .replaceAll('آ', 'ا')
+      .replaceAll('ٱ', 'ا');
 }
 
 /// Full text normalization pipeline for SMS classification.

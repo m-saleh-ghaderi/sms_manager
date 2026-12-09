@@ -8,8 +8,11 @@ import 'package:sms_manager/data/sources/sms_source.dart';
 import 'package:sms_manager/data/sync/message_sync_service.dart';
 import 'package:sms_manager/domain/classifier/bank_identifier.dart';
 import 'package:sms_manager/domain/classifier/message_classifier.dart';
+import 'package:sms_manager/domain/entities/financial_insights.dart';
 import 'package:sms_manager/domain/entities/message_entity.dart';
 import 'package:sms_manager/domain/entities/sms_entity.dart';
+import 'package:sms_manager/domain/usecases/compute_bank_balances.dart';
+import 'package:sms_manager/domain/usecases/compute_financial_insights.dart';
 import 'package:sms_manager/domain/usecases/reclassify_messages_usecase.dart';
 
 class _EmptySmsSource implements SmsSource {
@@ -248,6 +251,58 @@ urls.st/csm
         senderAddress: '9850007777',
       );
       expect(ussd.categoryId, isNot('bank'));
+
+      final irancellFree0RialWithUssd = classifier.classify(
+        body: '''
+مشترک گرامي  ، 
+بسته 3 گيگ اينترنت رايگان همان روز با هزينه 0 ريال تا تاريخ 1405/09/18 فعال شد، براي استفاده ازاين بسته،  دستگاه را يک بار خاموش و مجددا روشن کنيد.
+بررسي جزئيات در
+*555*1*4#
+*141*4444#
+يا با مراجعه به اپليکيشن ايرانسل من
+https://my.irancell.ir
+توجه: شامل تعرفه مصرف داخلي نميباشد
+''',
+        senderAddress: 'Irancell',
+      );
+      expect(irancellFree0RialWithUssd.categoryId, 'operator');
+      expect(irancellFree0RialWithUssd.cardTail, isNull);
+      expect(irancellFree0RialWithUssd.amountRial, isNull);
+
+      final generic0RialWithUssd = classifier.classify(
+        body: 'فعال شد با هزینه 0 ریال کد *141*4444# خرید',
+        senderAddress: '9850007777',
+      );
+      expect(generic0RialWithUssd.categoryId, isNot('bank'));
+      expect(generic0RialWithUssd.cardTail, isNull);
+
+      final snappBimehHehAbove = classifier.classify(
+        body: '''
+دیگه وقتی نمونده⏰
+تا بیمۀ ثالثت منقضی نشده، با اسنپ‌بیمه قسطی و با تخفیف تمدیدش کن!
+کد تخفیف: NT9K
+لینک خرید👇
+l.snpy.ir/5jcdi
+''',
+        senderAddress: '98500030656',
+      );
+      expect(snappBimehHehAbove.categoryId, 'discount');
+      expect(snappBimehHehAbove.bankName, isNull);
+
+      final azkiCancel11InlineUrl = classifier.classify(
+        body: '''
+صالح عزیز
+از اعتبار بیمه شخص ثالث شما ۵ روز باقی مونده
+با ازکی می‌تونید بیمه‌ ثالث ماشین‌تون رو فقط در چند دقیقه، راحت و بدون دردسر تمدید کنید!
+✅قسطی و بدون سود
+🔗 https://w.azki.com/UpmJOG
+
+لغو 11l.eu/1
+''',
+        senderAddress: 'azki',
+      );
+      expect(azkiCancel11InlineUrl.categoryId, 'promo');
+      expect(azkiCancel11InlineUrl.bankName, isNull);
 
       final stock = classifier.classify(
         body: 'هشدار سیستم: موجودی کالا: 5 عدد باقی مانده است',
@@ -505,6 +560,77 @@ urls.st/csm
       expect(contacts.calls, 1);
       await sync.syncInbox();
       expect(contacts.calls, 1);
+    });
+
+    test(
+        'watchBankTransactions and ComputeFinancialInsights exclude non-tx bank rows while preserving balance-only portfolio',
+        () async {
+      final now = DateTime.now();
+      await repo.upsertMessages([
+        MessageEntity(
+          smsId: 10,
+          address: 'BankMellat',
+          normalizedAddress: 'bankmellat',
+          body: 'بانک ملت واریز 2,000,000 ریال *4532 مانده 10,000,000 ریال',
+          date: now.subtract(const Duration(hours: 3)),
+          isRead: true,
+          primaryCategory: 'bank',
+          amountRial: 2000000,
+          txType: TransactionType.credit,
+          bankName: 'بانک ملت',
+          balanceRial: 10000000,
+          cardTail: '4532',
+        ),
+        MessageEntity(
+          smsId: 11,
+          address: 'BankMellat',
+          normalizedAddress: 'bankmellat',
+          body: 'بانک ملت مانده حساب *4532: 12,000,000 ریال',
+          date: now.subtract(const Duration(hours: 2)),
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          balanceRial: 12000000,
+          cardTail: '4532',
+        ),
+        MessageEntity(
+          smsId: 12,
+          address: 'BankMelli',
+          normalizedAddress: 'bankmelli',
+          body: 'بانک ملی: اطلاعیه شبا و سرویس حساب',
+          date: now.subtract(const Duration(hours: 1)),
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملی',
+        ),
+      ]);
+
+      final range = InsightsDateRange.fromFilter(
+        InsightsTimeFilter.currentMonth,
+        now: now,
+      );
+
+      final dbTxs = await repo
+          .watchBankTransactions(startDate: range.start, endDate: range.end)
+          .first;
+      expect(dbTxs.map((m) => m.smsId).toList(), [10]);
+
+      final balanceRows = await repo.watchBankBalanceMessages().first;
+      final portfolio = const ComputeBankBalances().compute(balanceRows);
+      expect(portfolio.totalBalanceRial, 12000000);
+
+      // Even if non-tx bank rows are supplied directly to ComputeFinancialInsights,
+      // only credit/debit rows with amountRial > 0 remain in summary.transactions.
+      final allBankRows = await repo.watchByCategory('bank').first;
+      expect(allBankRows.length, 3);
+      final summary = const ComputeFinancialInsights().compute(
+        allBankRows,
+        range: range,
+      );
+      expect(summary.transactionCount, 1);
+      expect(summary.transactions.map((m) => m.smsId).toList(), [10]);
+      expect(summary.totalCreditRial, 2000000);
+      expect(summary.totalDebitRial, 0);
     });
   });
 }

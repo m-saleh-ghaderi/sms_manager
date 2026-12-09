@@ -30,7 +30,7 @@ class MessageSyncService {
     this.canReclassifyContacts,
   });
 
-  static const int currentClassifierVersion = 2;
+  static const int currentClassifierVersion = 3;
   static const String classifierVersionPrefsKey = 'classifier_rules_version_v1';
 
   static final Map<int, Future<void>> _activeUpgrades = {};

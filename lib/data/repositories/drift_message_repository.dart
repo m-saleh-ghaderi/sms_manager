@@ -231,6 +231,7 @@ class DriftMessageRepository implements IMessageRepository {
       bankName: bankName,
       startDate: startDate,
       endDate: endDate,
+      onlyTransactions: true,
     );
   }
 
@@ -566,6 +567,7 @@ class DriftMessageRepository implements IMessageRepository {
     DateTime? startDate,
     DateTime? endDate,
     int? limit,
+    bool onlyTransactions = false,
   }) {
     final query = _db.select(_db.messages)
       ..where((t) {
@@ -573,6 +575,15 @@ class DriftMessageRepository implements IMessageRepository {
 
         if (categoryId != null) {
           predicate = predicate & t.primaryCategory.equals(categoryId);
+        }
+        if (onlyTransactions) {
+          predicate = predicate &
+              t.amountRial.isNotNull() &
+              t.amountRial.isBiggerThanValue(0) &
+              t.txType.isIn([
+                TransactionType.credit.name,
+                TransactionType.debit.name,
+              ]);
         }
         if (isStarred != null) {
           predicate = predicate & t.isStarred.equals(isStarred);
