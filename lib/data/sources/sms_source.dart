@@ -8,14 +8,26 @@ import '../../domain/entities/sms_entity.dart';
 abstract interface class SmsSource {
   /// Reads inbox SMS messages.
   ///
-  /// If [afterSmsId] is provided, only messages with `_id > afterSmsId` are returned.
-  /// [limit] defines the maximum batch size.
-  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100});
+  /// - If [afterSmsId] is provided, only messages with `_id > afterSmsId` are returned.
+  /// - If [beforeSmsId] is provided, only messages with `_id < beforeSmsId` are returned.
+  /// - If [minDate] is provided, only messages with `date >= minDate` are returned.
+  /// - [limit] defines the maximum batch size.
+  Future<List<SmsEntity>> readInbox({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  });
 
   /// Reads sent SMS messages (`Telephony.Sms.Sent`).
   ///
-  /// If [afterSmsId] is provided, only messages with `_id > afterSmsId` are returned.
-  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100});
+  /// Supports [afterSmsId], [beforeSmsId], [minDate], and [limit] identical to [readInbox].
+  Future<List<SmsEntity>> readSent({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  });
 
   /// Returns the total count of messages currently in the Inbox.
   Future<int> getInboxCount();

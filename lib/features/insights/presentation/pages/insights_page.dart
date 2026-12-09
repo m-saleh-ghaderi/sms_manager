@@ -35,10 +35,12 @@ class InsightsPage extends StatefulWidget {
     super.key,
     this.repository,
     this.syncService,
+    this.nowProvider,
   });
 
   final IMessageRepository? repository;
   final MessageSyncService? syncService;
+  final DateTime Function()? nowProvider;
 
   @override
   State<InsightsPage> createState() => _InsightsPageState();
@@ -65,6 +67,17 @@ class _InsightsPageState extends State<InsightsPage> {
         widget.repository ?? AppDependencies.instance.messageRepository;
     _syncService = widget.syncService ?? AppDependencies.instance.syncService;
     _syncService.backfillBankMetadata();
+    _syncService.refreshHistorySyncState();
+  }
+
+  Future<void> _loadOlderThanOneYear() async {
+    final imported = await _syncService.syncHistory(fullHistory: true);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(context.l10n.olderHistoryDoneMessage(imported)),
+      ),
+    );
   }
 
   Future<void> _onTimeFilterSelected(InsightsTimeFilter filter) async {
@@ -108,6 +121,7 @@ class _InsightsPageState extends State<InsightsPage> {
     final theme = Theme.of(context);
     final dateRange = InsightsDateRange.fromFilter(
       _timeFilter,
+      now: widget.nowProvider?.call(),
       customStart: _customStart,
       customEnd: _customEnd,
     );
@@ -298,6 +312,86 @@ class _InsightsPageState extends State<InsightsPage> {
                                         ),
                                       ),
                                   ],
+                                ),
+                                ValueListenableBuilder<HistorySyncState>(
+                                  valueListenable: _syncService.historySyncState,
+                                  builder: (context, historyState, _) {
+                                    if (historyState.isSyncing) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 10),
+                                        child: Container(
+                                          width: double.infinity,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 10,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: theme.colorScheme.primaryContainer
+                                                .withValues(alpha: 0.45),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: theme.colorScheme.primary
+                                                  .withValues(alpha: 0.25),
+                                            ),
+                                          ),
+                                          child: Row(
+                                            children: [
+                                              const SizedBox(
+                                                width: 16,
+                                                height: 16,
+                                                child:
+                                                    CircularProgressIndicator(
+                                                  strokeWidth: 2,
+                                                ),
+                                              ),
+                                              const SizedBox(width: 10),
+                                              Expanded(
+                                                child: Text(
+                                                  context.l10n
+                                                      .historySyncingLabel(
+                                                    historyState.importedCount,
+                                                    isFull: historyState.scope ==
+                                                        HistorySyncScope.all,
+                                                  ),
+                                                  style: AppTextStyles.tabular(
+                                                    theme.textTheme.labelSmall
+                                                        ?.copyWith(
+                                                      color: theme.colorScheme
+                                                          .onSurface,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    if (historyState.canLoadOlderHistory) {
+                                      return Padding(
+                                        padding: const EdgeInsets.only(top: 8),
+                                        child: Align(
+                                          alignment:
+                                              AlignmentDirectional.centerStart,
+                                          child: OutlinedButton.icon(
+                                            onPressed: _loadOlderThanOneYear,
+                                            icon: const Icon(
+                                              Icons.history_rounded,
+                                              size: 18,
+                                            ),
+                                            label: Text(
+                                              context
+                                                  .l10n.loadOlderHistoryButton,
+                                            ),
+                                          ),
+                                        ),
+                                      );
+                                    }
+                                    return const SizedBox.shrink();
+                                  },
                                 ),
                                 const SizedBox(height: 12),
 

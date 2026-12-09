@@ -46,9 +46,17 @@ class MainActivity : FlutterActivity() {
             when (call.method) {
                 "getInboxSms" -> {
                     val afterId = (call.argument<Number>("afterId"))?.toLong()
+                    val beforeId = (call.argument<Number>("beforeId"))?.toLong()
+                    val minDate = (call.argument<Number>("minDate"))?.toLong()
                     val limit = call.argument<Int>("limit") ?: 100
                     try {
-                        val messages = readSmsMessages(Telephony.Sms.Inbox.CONTENT_URI, afterId, limit)
+                        val messages = readSmsMessages(
+                            Telephony.Sms.Inbox.CONTENT_URI,
+                            afterId = afterId,
+                            beforeId = beforeId,
+                            minDate = minDate,
+                            limit = limit,
+                        )
                         result.success(messages)
                     } catch (e: Exception) {
                         result.error("SMS_READ_ERROR", e.localizedMessage, null)
@@ -56,9 +64,17 @@ class MainActivity : FlutterActivity() {
                 }
                 "getSentSms" -> {
                     val afterId = (call.argument<Number>("afterId"))?.toLong()
+                    val beforeId = (call.argument<Number>("beforeId"))?.toLong()
+                    val minDate = (call.argument<Number>("minDate"))?.toLong()
                     val limit = call.argument<Int>("limit") ?: 100
                     try {
-                        val messages = readSmsMessages(Telephony.Sms.Sent.CONTENT_URI, afterId, limit)
+                        val messages = readSmsMessages(
+                            Telephony.Sms.Sent.CONTENT_URI,
+                            afterId = afterId,
+                            beforeId = beforeId,
+                            minDate = minDate,
+                            limit = limit,
+                        )
                         result.success(messages)
                     } catch (e: Exception) {
                         result.error("SMS_SENT_READ_ERROR", e.localizedMessage, null)
@@ -318,7 +334,13 @@ class MainActivity : FlutterActivity() {
         return simMap
     }
 
-    private fun readSmsMessages(uri: Uri, afterId: Long?, limit: Int): List<Map<String, Any?>> {
+    private fun readSmsMessages(
+        uri: Uri,
+        afterId: Long?,
+        beforeId: Long?,
+        minDate: Long?,
+        limit: Int,
+    ): List<Map<String, Any?>> {
         val messages = mutableListOf<Map<String, Any?>>()
         val simMap = getSimSlotMap()
 
@@ -331,25 +353,48 @@ class MainActivity : FlutterActivity() {
             Telephony.Sms.SUBSCRIPTION_ID
         )
 
-        val selection: String?
-        val selectionArgs: Array<String>?
+        val conditions = mutableListOf<String>()
+        val args = mutableListOf<String>()
         if (afterId != null) {
-            selection = "${Telephony.Sms._ID} > ?"
-            selectionArgs = arrayOf(afterId.toString())
-        } else {
-            selection = null
-            selectionArgs = null
+            conditions.add("${Telephony.Sms._ID} > ?")
+            args.add(afterId.toString())
+        }
+        if (beforeId != null) {
+            conditions.add("${Telephony.Sms._ID} < ?")
+            args.add(beforeId.toString())
+        }
+        if (minDate != null) {
+            conditions.add("${Telephony.Sms.DATE} >= ?")
+            args.add(minDate.toString())
         }
 
-        val sortOrder = "${Telephony.Sms.DATE} DESC LIMIT $limit"
+        val selection = conditions.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
+        val selectionArgs = args.takeIf { it.isNotEmpty() }?.toTypedArray()
 
-        val cursor: Cursor? = contentResolver.query(
-            uri,
-            projection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )
+        val safeLimit = limit.coerceAtLeast(1)
+        val baseOrder = if (afterId != null && beforeId == null) {
+            "${Telephony.Sms._ID} ASC"
+        } else {
+            "${Telephony.Sms._ID} DESC"
+        }
+
+        val cursor: Cursor? = try {
+            contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                "$baseOrder LIMIT $safeLimit"
+            )
+        } catch (_: Exception) {
+            contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                baseOrder
+            )
+        }
 
         cursor?.use {
             val idIndex = it.getColumnIndex(Telephony.Sms._ID)
@@ -359,7 +404,7 @@ class MainActivity : FlutterActivity() {
             val readIndex = it.getColumnIndex(Telephony.Sms.READ)
             val subIdIndex = it.getColumnIndex(Telephony.Sms.SUBSCRIPTION_ID)
 
-            while (it.moveToNext()) {
+            while (it.moveToNext() && messages.size < safeLimit) {
                 val id = if (idIndex != -1) it.getLong(idIndex) else 0L
                 val address = if (addressIndex != -1) it.getString(addressIndex) ?: "" else ""
                 val body = if (bodyIndex != -1) it.getString(bodyIndex) ?: "" else ""

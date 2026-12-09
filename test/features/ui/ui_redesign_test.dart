@@ -49,11 +49,21 @@ class _EmptySmsSource implements SmsSource {
   const _EmptySmsSource();
 
   @override
-  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) async =>
+  Future<List<SmsEntity>> readInbox({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) async =>
       const [];
 
   @override
-  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100}) async =>
+  Future<List<SmsEntity>> readSent({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) async =>
       const [];
 
   @override

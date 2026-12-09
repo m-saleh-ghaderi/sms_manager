@@ -18,19 +18,33 @@ class AndroidSmsSource implements SmsSource {
   final MethodChannel _channel;
 
   @override
-  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) =>
+  Future<List<SmsEntity>> readInbox({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) =>
       _readMessages(
         method: 'getInboxSms',
         afterSmsId: afterSmsId,
+        beforeSmsId: beforeSmsId,
+        minDate: minDate,
         limit: limit,
         isOutgoing: false,
       );
 
   @override
-  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100}) =>
+  Future<List<SmsEntity>> readSent({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) =>
       _readMessages(
         method: 'getSentSms',
         afterSmsId: afterSmsId,
+        beforeSmsId: beforeSmsId,
+        minDate: minDate,
         limit: limit,
         isOutgoing: true,
       );
@@ -38,6 +52,8 @@ class AndroidSmsSource implements SmsSource {
   Future<List<SmsEntity>> _readMessages({
     required String method,
     required int? afterSmsId,
+    required int? beforeSmsId,
+    required DateTime? minDate,
     required int limit,
     required bool isOutgoing,
   }) async {
@@ -45,6 +61,12 @@ class AndroidSmsSource implements SmsSource {
       final arguments = <String, dynamic>{'limit': limit};
       if (afterSmsId != null) {
         arguments['afterId'] = afterSmsId;
+      }
+      if (beforeSmsId != null) {
+        arguments['beforeId'] = beforeSmsId;
+      }
+      if (minDate != null) {
+        arguments['minDate'] = minDate.millisecondsSinceEpoch;
       }
 
       final result = await _channel.invokeListMethod<Map<dynamic, dynamic>>(

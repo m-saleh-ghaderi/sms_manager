@@ -627,14 +627,27 @@ class DriftMessageRepository implements IMessageRepository {
   MessageEntity _mergeExistingFlags(MessageEntity incoming, Message? existing) {
     if (existing == null) return incoming;
     final keepUserCategory = existing.userOverride;
-    return incoming.copyWith(
-      isStarred: existing.isStarred,
-      isPinned: existing.isPinned,
+    return MessageEntity(
+      smsId: incoming.smsId,
+      address: incoming.address,
+      normalizedAddress: incoming.normalizedAddress,
+      body: incoming.body,
+      date: incoming.date,
       isRead: existing.isRead || incoming.isRead,
+      simSlot: incoming.simSlot ?? existing.simSlot,
       isOutgoing: existing.isOutgoing || incoming.isOutgoing,
-      userOverride: existing.userOverride,
+      senderType: incoming.senderType,
       primaryCategory:
           keepUserCategory ? existing.primaryCategory : incoming.primaryCategory,
+      isStarred: existing.isStarred,
+      isPinned: existing.isPinned,
+      amountRial: keepUserCategory ? existing.amountRial : incoming.amountRial,
+      txType: keepUserCategory ? _parseTxType(existing.txType) : incoming.txType,
+      bankName: keepUserCategory ? existing.bankName : incoming.bankName,
+      balanceRial:
+          keepUserCategory ? existing.balanceRial : incoming.balanceRial,
+      cardTail: keepUserCategory ? existing.cardTail : incoming.cardTail,
+      userOverride: existing.userOverride,
     );
   }
 

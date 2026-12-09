@@ -594,6 +594,37 @@ class AppLocalizations {
         'فیلتر بانک یا بازه زمانی را تغییر دهید.',
         'Try changing the bank filter or date range.',
       );
+  String historySyncingLabel(int importedCount, {required bool isFull}) {
+    if (importedCount > 0) {
+      return _pick(
+        'در حال دریافت پیامک‌های ${isFull ? 'قدیمی‌تر' : 'یک سال اخیر'} (${digits(importedCount)} پیامک)...',
+        'Syncing ${isFull ? 'older' : 'past-year'} SMS ($importedCount imported)...',
+      );
+    }
+    return _pick(
+      'در حال بررسی و همگام‌سازی پیامک‌های ماه‌های قبل...',
+      'Checking and syncing past months SMS...',
+    );
+  }
+
+  String get loadOlderHistoryButton => _pick(
+        'بارگذاری پیامک‌های قدیمی‌تر از ۱ سال',
+        'Load SMS older than 1 year',
+      );
+
+  String olderHistoryDoneMessage(int importedCount) {
+    if (importedCount > 0) {
+      return _pick(
+        '${digits(importedCount)} پیامک قدیمی‌تر خوانده و دسته‌بندی شد.',
+        'Imported and sorted $importedCount older SMS messages.',
+      );
+    }
+    return _pick(
+      'همه پیامک‌های قدیمی‌تر قبلاً دریافت شده‌اند.',
+      'All older SMS messages are already synced.',
+    );
+  }
+
   String get bankNotificationFallback =>
       _pick('اطلاع‌رسانی بانکی', 'Bank Notice');
   String balanceLine(int balanceRial, CurrencyUnit unit) {

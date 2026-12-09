@@ -40,21 +40,56 @@ class _StubSmsSource implements SmsSource {
   final List<SmsEntity> sent;
   String? lastDialedPhone;
 
-  @override
-  Future<List<SmsEntity>> readInbox({int? afterSmsId, int limit = 100}) async {
-    return inbox
-        .where((m) => afterSmsId == null || m.smsId > afterSmsId)
-        .take(limit)
-        .toList();
+  List<SmsEntity> _queryList(
+    List<SmsEntity> items, {
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) {
+    final filtered = items.where((m) {
+      if (afterSmsId != null && m.smsId <= afterSmsId) return false;
+      if (beforeSmsId != null && m.smsId >= beforeSmsId) return false;
+      if (minDate != null && m.date.isBefore(minDate)) return false;
+      return true;
+    }).toList();
+    if (afterSmsId != null && beforeSmsId == null) {
+      filtered.sort((a, b) => a.smsId.compareTo(b.smsId));
+    } else {
+      filtered.sort((a, b) => b.smsId.compareTo(a.smsId));
+    }
+    return filtered.take(limit).toList();
   }
 
   @override
-  Future<List<SmsEntity>> readSent({int? afterSmsId, int limit = 100}) async {
-    return sent
-        .where((m) => afterSmsId == null || m.smsId > afterSmsId)
-        .take(limit)
-        .toList();
-  }
+  Future<List<SmsEntity>> readInbox({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) async =>
+      _queryList(
+        inbox,
+        afterSmsId: afterSmsId,
+        beforeSmsId: beforeSmsId,
+        minDate: minDate,
+        limit: limit,
+      );
+
+  @override
+  Future<List<SmsEntity>> readSent({
+    int? afterSmsId,
+    int? beforeSmsId,
+    DateTime? minDate,
+    int limit = 100,
+  }) async =>
+      _queryList(
+        sent,
+        afterSmsId: afterSmsId,
+        beforeSmsId: beforeSmsId,
+        minDate: minDate,
+        limit: limit,
+      );
 
   @override
   Future<bool> dialNumber(String phoneNumber) async {
