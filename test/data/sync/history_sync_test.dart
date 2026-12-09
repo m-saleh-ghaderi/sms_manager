@@ -6,6 +6,7 @@ import 'package:sms_manager/core/localization/app_localizations.dart';
 import 'package:sms_manager/core/localization/locale_controller.dart';
 import 'package:sms_manager/core/theme/app_theme.dart';
 import 'package:sms_manager/core/utils/jalali_date.dart';
+import 'package:sms_manager/core/utils/phone_normalizer.dart';
 import 'package:sms_manager/data/db/app_database.dart';
 import 'package:sms_manager/data/repositories/drift_message_repository.dart';
 import 'package:sms_manager/data/sources/contacts_source.dart';
@@ -194,7 +195,9 @@ void main() {
         );
       }
 
-      // Build Sent SMS: IDs 5001..5050 within past year + ID 4999 older than 1 year.
+      // Build Sent SMS:
+      // - ID 4999: older than 1 year (beyond newest 500 sent items)
+      // - IDs 5001..5520: within past year (5002..5520 non-contact, 5001 & 5520 contact)
       final sent = <SmsEntity>[
         SmsEntity(
           smsId: 4999,
@@ -214,18 +217,28 @@ void main() {
           isOutgoing: true,
           simSlot: 1,
         ),
+        for (var id = 5002; id <= 5519; id++)
+          SmsEntity(
+            smsId: id,
+            address: '981000999',
+            body: 'ارسالی غیرمخاطب $id نباید ذخیره شود',
+            date: const JalaliDate(1405, 8, 11).toDateTime(hour: 14),
+            isRead: true,
+            isOutgoing: true,
+            simSlot: 1,
+          ),
         SmsEntity(
-          smsId: 5002,
-          address: '981000999',
-          body: 'ارسالی غیرمخاطب نباید ذخیره شود',
-          date: const JalaliDate(1405, 8, 11).toDateTime(hour: 14),
+          smsId: 5520,
+          address: '09121112233',
+          body: 'سلام پیام جدید آذر',
+          date: const JalaliDate(1405, 9, 15).toDateTime(hour: 14),
           isRead: true,
           isOutgoing: true,
           simSlot: 1,
         ),
       ];
 
-      // Simulate existing APK v1 state: only newest message (1100) + 1 manually overridden row (850).
+      // Simulate existing APK v1 state: only newest inbox/sent + 1 manually overridden row (850).
       await repo.upsertMessages([
         MessageEntity(
           smsId: 1100,
@@ -237,13 +250,24 @@ void main() {
           primaryCategory: 'promo',
         ),
         MessageEntity(
+          smsId: 5520,
+          address: '09121112233',
+          normalizedAddress: '09121112233',
+          body: 'سلام پیام جدید آذر',
+          date: const JalaliDate(1405, 9, 15).toDateTime(hour: 14),
+          isRead: true,
+          isOutgoing: true,
+          senderType: SenderType.contact,
+          primaryCategory: 'contacts',
+        ),
+        MessageEntity(
           smsId: 850,
           address: 'BankMellat',
           normalizedAddress: 'bankmellat',
           body: 'بانک ملت برداشت 1,500,000 ریال *4532 مانده 15,000,000 ریال',
           date: JalaliDate(1405, 8, 12).toDateTime(hour: 11),
           isRead: true,
-          primaryCategory: 'orders',
+          primaryCategory: 'order',
           userOverride: true,
         ),
       ]);
@@ -265,18 +289,19 @@ void main() {
       expect(sync.historySyncState.value.canLoadOlderHistory, isTrue);
 
       final allRowsAfter1Year = await repo.getAllMessagesForReclassification();
-      // Inbox 101..1100 (1000) + Sent contact 5001 (1) = 1001 rows.
-      expect(allRowsAfter1Year.length, 1001);
+      // Inbox 101..1100 (1000) + Sent contacts 5001 & 5520 (2) = 1002 rows.
+      expect(allRowsAfter1Year.length, 1002);
       expect(allRowsAfter1Year.any((m) => m.smsId == 300), isTrue);
       expect(allRowsAfter1Year.any((m) => m.smsId == 600), isTrue);
       expect(allRowsAfter1Year.any((m) => m.smsId == 50), isFalse);
       expect(allRowsAfter1Year.any((m) => m.smsId == 5001), isTrue);
+      expect(allRowsAfter1Year.any((m) => m.smsId == 5520), isTrue);
       expect(allRowsAfter1Year.any((m) => m.smsId == 5002), isFalse);
       expect(allRowsAfter1Year.any((m) => m.smsId == 4999), isFalse);
 
       // Manual override + cleared bank metadata on 850 must remain preserved.
       final overridden = allRowsAfter1Year.firstWhere((m) => m.smsId == 850);
-      expect(overridden.primaryCategory, 'orders');
+      expect(overridden.primaryCategory, 'order');
       expect(overridden.userOverride, isTrue);
       expect(overridden.amountRial, isNull);
 
@@ -289,12 +314,12 @@ void main() {
 
       // 3. Explicit user action loads SMS older than 1 year (both Inbox and Sent).
       final olderImported = await sync.syncHistory(fullHistory: true);
-      expect(olderImported, 101); // 100 inbox + 1 sent contact
+      expect(olderImported, 101); // 100 inbox + 1 sent contact (4999)
       expect(sync.historySyncState.value.fullHistoryCompleted, isTrue);
       expect(sync.historySyncState.value.canLoadOlderHistory, isFalse);
 
       final allRowsAfterFull = await repo.getAllMessagesForReclassification();
-      expect(allRowsAfterFull.length, 1102);
+      expect(allRowsAfterFull.length, 1103);
       expect(allRowsAfterFull.any((m) => m.smsId == 50), isTrue);
       expect(allRowsAfterFull.any((m) => m.smsId == 4999), isTrue);
 
@@ -505,6 +530,11 @@ void main() {
       expect(find.text('بارگذاری پیامک‌های قدیمی‌تر از ۱ سال'), findsNothing);
       final allRows = await repo.getAllMessagesForReclassification();
       expect(allRows.any((m) => m.smsId == 1 && m.primaryCategory == 'bank'), isTrue);
+
+      // Unmount widget tree and advance beyond SnackBar & Drift cleanup timers.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(seconds: 5));
+      await db.close();
     });
   });
 }
