@@ -5,6 +5,7 @@ import 'message_entity.dart';
 
 /// Preset and custom time filters for the Financial Insights screen.
 enum InsightsTimeFilter {
+  today('امروز'),
   currentMonth('ماه جاری'),
   last3Months('۳ ماه اخیر'),
   last6Months('۶ ماه اخیر'),
@@ -51,6 +52,8 @@ class InsightsDateRange {
     final today = JalaliDate.fromDateTime(reference);
 
     switch (filter) {
+      case InsightsTimeFilter.today:
+        return InsightsDateRange._fromJalali(today, today);
       case InsightsTimeFilter.currentMonth:
         final startJ = today.startOfMonth;
         final endJ = today.endOfMonth;

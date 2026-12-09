@@ -499,6 +499,7 @@ class AppLocalizations {
 
   String timeFilterLabel(InsightsTimeFilter filter) {
     return switch (filter) {
+      InsightsTimeFilter.today => _pick('امروز', 'Today'),
       InsightsTimeFilter.currentMonth => _pick('ماه جاری', 'This Month'),
       InsightsTimeFilter.last3Months => _pick('۳ ماه اخیر', 'Last 3 Months'),
       InsightsTimeFilter.last6Months => _pick('۶ ماه اخیر', 'Last 6 Months'),
@@ -517,6 +518,9 @@ class AppLocalizations {
 
   String dateRangeSummary(JalaliDate start, JalaliDate end) {
     final s = formatJalali(start);
+    if (start == end) {
+      return _pick('تاریخ: $s', 'Date: $s');
+    }
     final e = formatJalali(end);
     return _pick('بازه: $s تا $e', 'Range: $s to $e');
   }

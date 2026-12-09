@@ -471,13 +471,27 @@ void main() {
           address: 'BankMellat',
           normalizedAddress: 'bankmellat',
           body: 'بانک ملت واریز 3,000,000 ریال *4532 مانده 13,000,000 ریال',
-          date: const JalaliDate(1405, 9, 15).toDateTime(hour: 12), // Azar (in current, 3M, 6M)
+          date: const JalaliDate(1405, 9, 15).toDateTime(hour: 12), // Earlier Azar
           isRead: true,
           primaryCategory: 'bank',
           bankName: 'بانک ملت',
           amountRial: 3000000,
           balanceRial: 13000000,
           txType: TransactionType.credit,
+          cardTail: '4532',
+        ),
+        MessageEntity(
+          smsId: 13,
+          address: 'BankMellat',
+          normalizedAddress: 'bankmellat',
+          body: 'بانک ملت برداشت 500,000 ریال *4532 مانده 12,500,000 ریال',
+          date: const JalaliDate(1405, 9, 18).toDateTime(hour: 10), // Today (now)
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          amountRial: 500000,
+          balanceRial: 12500000,
+          txType: TransactionType.debit,
           cardTail: '4532',
         ),
       ]);
@@ -508,19 +522,25 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Default (۶ ماه اخیر): Mordad + Aban + Azar = 3 transactions.
-      expect(find.text('تراکنش‌های بانکی (۳)'), findsOneWidget);
+      // Default (۶ ماه اخیر): Mordad + Aban + Earlier Azar + Today = 4 transactions.
+      expect(find.text('تراکنش‌های بانکی (۴)'), findsOneWidget);
       expect(find.text('بارگذاری پیامک‌های قدیمی‌تر از ۱ سال'), findsOneWidget);
 
-      // Tap ۳ ماه اخیر: Aban + Azar = 2 transactions.
+      // Tap ۳ ماه اخیر: Aban + Earlier Azar + Today = 3 transactions.
       await tester.tap(find.text('۳ ماه اخیر'));
+      await tester.pumpAndSettle();
+      expect(find.text('تراکنش‌های بانکی (۳)'), findsOneWidget);
+
+      // Tap ماه جاری: Earlier Azar + Today = 2 transactions.
+      await tester.tap(find.text('ماه جاری'));
       await tester.pumpAndSettle();
       expect(find.text('تراکنش‌های بانکی (۲)'), findsOneWidget);
 
-      // Tap ماه جاری: Azar only = 1 transaction.
-      await tester.tap(find.text('ماه جاری'));
+      // Tap امروز: Today only = 1 transaction and single-date label.
+      await tester.tap(find.text('امروز'));
       await tester.pumpAndSettle();
       expect(find.text('تراکنش‌های بانکی (۱)'), findsOneWidget);
+      expect(find.text('تاریخ: ۱۴۰۵/۰۹/۱۸'), findsOneWidget);
 
       // Tap "بارگذاری پیامک‌های قدیمی‌تر از ۱ سال" and switch to یک سال اخیر / بازه دلخواه.
       await tester.tap(find.text('بارگذاری پیامک‌های قدیمی‌تر از ۱ سال'));
