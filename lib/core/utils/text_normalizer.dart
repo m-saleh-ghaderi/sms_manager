@@ -41,14 +41,19 @@ String unifyArabicPersian(String input) {
 ///
 /// 1. Persian/Arabic digit → ASCII digit
 /// 2. Arabic letter unification (ي→ی, ك→ک, etc.)
-/// 3. ZWNJ (‌) removal
+/// 3. ZWNJ (‌) handling ([zwnjAsSpace] converts to `' '` for multi-word
+///    phrases like `کارت‌به‌کارت`, while default strips ZWNJ so joined tokens
+///    like `پی‌گیری` match `پیگیری`)
 /// 4. Lowercase for Latin characters
 /// 5. Whitespace collapsing
-String normalizeText(String raw) {
+String normalizeText(String raw, {bool zwnjAsSpace = false}) {
   var text = normalizeDigits(raw);
   text = unifyArabicPersian(text);
-  // Remove Zero-Width Non-Joiner (U+200C)
-  text = text.replaceAll('\u200C', '');
+  // Handle Zero-Width Non-Joiner (U+200C) & directional marks
+  text = text.replaceAll(
+    RegExp(r'[\u200C\u200E\u200F]'),
+    zwnjAsSpace ? ' ' : '',
+  );
   text = text.toLowerCase();
   // Collapse multiple whitespace
   text = text.replaceAll(RegExp(r'\s+'), ' ').trim();

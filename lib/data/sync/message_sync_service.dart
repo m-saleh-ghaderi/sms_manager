@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../core/utils/phone_normalizer.dart';
 import '../../domain/classifier/bank_identifier.dart';
 import '../../domain/classifier/message_classifier.dart';
@@ -5,6 +7,7 @@ import '../../domain/entities/custom_rule.dart';
 import '../../domain/entities/message_entity.dart';
 import '../../domain/entities/sms_entity.dart';
 import '../../domain/repositories/message_repository.dart';
+import '../../domain/usecases/reclassify_messages_usecase.dart';
 import '../sources/contacts_source.dart';
 import '../sources/sms_event_source.dart';
 import '../sources/sms_source.dart';
@@ -22,19 +25,32 @@ class MessageSyncService {
     required this.messageRepository,
     this.classifier = const MessageClassifier(),
     this.customRulesProvider,
+    this.reclassifyUseCase,
+    this.preferencesProvider,
+    this.canReclassifyContacts,
   });
+
+  static const int currentClassifierVersion = 2;
+  static const String classifierVersionPrefsKey = 'classifier_rules_version_v1';
+
+  static final Map<int, Future<void>> _activeUpgrades = {};
 
   final SmsSource smsSource;
   final ContactsSource contactsSource;
   final IMessageRepository messageRepository;
   final MessageClassifier classifier;
   final List<CustomRule> Function()? customRulesProvider;
+  final ReclassifyMessagesUseCase? reclassifyUseCase;
+  final Future<SharedPreferences> Function()? preferencesProvider;
+  final Future<bool> Function()? canReclassifyContacts;
 
   /// Imports new inbox and sent contact SMS messages into local SQLite.
   ///
-  /// Also ensures previously synced bank SMS have extracted bank/balance metadata.
+  /// Also ensures previously synced bank SMS have extracted bank/balance metadata
+  /// and runs one-time classifier rule upgrades when configured.
   /// Returns the total number of synced messages.
   Future<int> syncInbox({int batchLimit = 500}) async {
+    await _runClassifierUpgradeIfNeeded();
     await backfillBankMetadata();
 
     final latestInboxId = await messageRepository.getLatestSmsId(
@@ -76,6 +92,45 @@ class MessageSyncService {
 
     await messageRepository.upsertMessages(entities);
     return entities.length;
+  }
+
+  Future<void> _runClassifierUpgradeIfNeeded() async {
+    final useCase = reclassifyUseCase;
+    final prefsLoader = preferencesProvider;
+    if (useCase == null || prefsLoader == null) return;
+
+    final repoKey = identityHashCode(messageRepository);
+    final inFlight = _activeUpgrades[repoKey];
+    if (inFlight != null) {
+      await inFlight;
+      return;
+    }
+
+    final future = () async {
+      final prefs = await prefsLoader();
+      final savedVersion = prefs.getInt(classifierVersionPrefsKey) ?? 1;
+      if (savedVersion >= currentClassifierVersion) return;
+
+      if (canReclassifyContacts != null && !(await canReclassifyContacts!())) {
+        return;
+      }
+
+      await useCase.execute(
+        customRules: customRulesProvider?.call() ?? const <CustomRule>[],
+      );
+      await prefs.setInt(classifierVersionPrefsKey, currentClassifierVersion);
+    }();
+
+    _activeUpgrades[repoKey] = future;
+    try {
+      await future;
+    } catch (_) {
+      // Leave upgrade un-stamped on transient failures so next sync retries cleanly.
+    } finally {
+      if (identical(_activeUpgrades[repoKey], future)) {
+        _activeUpgrades.remove(repoKey);
+      }
+    }
   }
 
   MessageEntity _buildSentContactEntity(SmsEntity sms) {

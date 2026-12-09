@@ -1,3 +1,5 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../data/db/app_database.dart';
 import '../../data/repositories/drift_message_repository.dart';
 import '../../data/sources/android_sms_source.dart';
@@ -10,6 +12,7 @@ import '../../domain/repositories/message_repository.dart';
 import '../../domain/usecases/reclassify_messages_usecase.dart';
 import '../config/app_feature_flags.dart';
 import '../localization/locale_controller.dart';
+import '../permissions/permission_service.dart';
 import '../security/biometric_lock_controller.dart';
 import '../services/category_order_service.dart';
 import '../services/custom_rules_controller.dart';
@@ -70,11 +73,18 @@ class AppDependencies {
     final smsEventSource = AndroidSmsEventSource();
     const contactsSource = ContactsSource();
     final customRulesController = CustomRulesController();
+    final reclassifyMessagesUseCase = ReclassifyMessagesUseCase(
+      repository: messageRepository,
+      contactNumbersLoader: contactsSource.getNormalizedNumbers,
+    );
     final syncService = MessageSyncService(
       smsSource: smsSource,
       contactsSource: contactsSource,
       messageRepository: messageRepository,
       customRulesProvider: () => customRulesController.rules,
+      reclassifyUseCase: reclassifyMessagesUseCase,
+      preferencesProvider: SharedPreferences.getInstance,
+      canReclassifyContacts: const PermissionService().hasRequiredPermissions,
     );
     final incomingSmsHandler = IncomingSmsHandler(
       eventSource: smsEventSource,
@@ -84,10 +94,6 @@ class AppDependencies {
     final localeController = LocaleController();
     final biometricLockController = BiometricLockController();
     final notificationsController = NotificationsController();
-    final reclassifyMessagesUseCase = ReclassifyMessagesUseCase(
-      repository: messageRepository,
-      contactNumbersLoader: contactsSource.getNormalizedNumbers,
-    );
     final categoryOrderService = CategoryOrderService();
 
     return AppDependencies._(

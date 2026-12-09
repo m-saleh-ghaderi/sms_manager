@@ -91,7 +91,8 @@ abstract final class BankIdentifier {
     _BankSpec(
       canonicalName: 'بانک پارسیان',
       bodyPhrases: ['بانک پارسیان'],
-      senderTokens: ['parsian', 'pec'],
+      senderTokens: ['parsian'],
+      senderWordTokens: ['pec'],
     ),
     _BankSpec(
       canonicalName: 'بانک اقتصاد نوین',
@@ -197,11 +198,13 @@ abstract final class BankIdentifier {
   static String? matchKnownBank({
     required String normalizedText,
     required String normalizedAddress,
+    String? spacedText,
   }) {
     // 1. Check bank names mentioned in the SMS body (handles numeric short codes like 30001414).
     for (final spec in _specs) {
       for (final phrase in spec.bodyPhrases) {
-        if (normalizedText.contains(phrase)) {
+        if (normalizedText.contains(phrase) ||
+            (spacedText != null && spacedText.contains(phrase))) {
           return spec.canonicalName;
         }
       }
@@ -235,10 +238,12 @@ abstract final class BankIdentifier {
     required String rawAddress,
   }) {
     final normalizedText = normalizeText(rawBody);
+    final spacedText = normalizeText(rawBody, zwnjAsSpace: true);
     final normalizedAddress = normalizeText(rawAddress);
 
     final known = matchKnownBank(
       normalizedText: normalizedText,
+      spacedText: spacedText,
       normalizedAddress: normalizedAddress,
     );
     if (known != null) {

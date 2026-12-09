@@ -71,50 +71,51 @@ object SmsCategoryHelper {
             )
         }
 
-        val text = normalizeText(body)
+        val compactText = normalizeForRule(body)
+        val spacedText = normalizeText(body)
         val addr = normalizeText(address)
 
-        if (matchesAny(text, otpPhrases) || otpRegex.containsMatchIn(text)) {
+        if (matchesAny(compactText, spacedText, otpPhrases) || otpRegex.containsMatchIn(compactText)) {
             return CategoryBadge("otp", localizedTitle(isEn, "🔑 کد تأیید", "🔑 Verification Code"))
         }
 
-        if (hasStrongPhishingSignal(text)) {
+        if (hasStrongPhishingSignal(compactText)) {
             return CategoryBadge("suspicious", localizedTitle(isEn, "⚠️ پیام مشکوک", "⚠️ Suspicious SMS"))
         }
 
-        if (matchesBank(text, addr)) {
+        if (matchesBank(compactText, spacedText, addr)) {
             return CategoryBadge("bank", localizedTitle(isEn, "🏦 پیام بانکی", "🏦 Bank Message"))
         }
 
-        if (matchesAny(text, billPhrases)) {
+        if (matchesBill(compactText, spacedText)) {
             return CategoryBadge("bill", localizedTitle(isEn, "🧾 قبوض و پرداخت", "🧾 Bill & Payment"))
         }
 
-        if (matchesGovernment(text, addr)) {
+        if (matchesGovernment(compactText, addr)) {
             return CategoryBadge("government", localizedTitle(isEn, "🏛️ خدمات دولتی", "🏛️ Gov Services"))
         }
 
-        if (matchesOperator(text, addr)) {
+        if (matchesOperator(compactText, spacedText, addr)) {
             return CategoryBadge("operator", localizedTitle(isEn, "📶 اپراتور", "📶 Telecom Operator"))
         }
 
-        if (matchesAny(text, orderPhrases) || matchesAny(addr, orderSenders)) {
+        if (matchesAny(compactText, spacedText, orderPhrases) || matchesAny(addr, addr, orderSenders)) {
             return CategoryBadge("order", localizedTitle(isEn, "📦 سفارش و مرسوله", "📦 Order & Delivery"))
         }
 
-        if (matchesAny(text, travelPhrases) || matchesAny(addr, travelSenders)) {
+        if (matchesAny(compactText, spacedText, travelPhrases) || matchesAny(addr, addr, travelSenders)) {
             return CategoryBadge("travel", localizedTitle(isEn, "✈️ سفر و رزرو", "✈️ Travel & Booking"))
         }
 
-        if (matchesAny(text, discountPhrases) || discountPercentRegex.containsMatchIn(text)) {
+        if (matchesDiscount(compactText, spacedText)) {
             return CategoryBadge("discount", localizedTitle(isEn, "🏷️ تخفیف‌ها", "🏷️ Discount Offer"))
         }
 
-        if (matchesAny(text, suspiciousPhrases) || suspiciousLinkRegex.containsMatchIn(text)) {
+        if (matchesAny(compactText, spacedText, suspiciousPhrases) || suspiciousLinkRegex.containsMatchIn(compactText)) {
             return CategoryBadge("suspicious", localizedTitle(isEn, "⚠️ پیام مشکوک", "⚠️ Suspicious SMS"))
         }
 
-        if (matchesPromo(text, addr)) {
+        if (matchesPromo(compactText, spacedText, addr)) {
             return CategoryBadge("promo", localizedTitle(isEn, "📢 تبلیغاتی", "📢 Promotional"))
         }
 
@@ -199,6 +200,7 @@ object SmsCategoryHelper {
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '\u066C' -> sb.append(',')
                 '\u200C', '\u200F', '\u200E' -> Unit
                 else -> sb.append(ch.lowercaseChar())
             }
@@ -298,6 +300,7 @@ object SmsCategoryHelper {
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
+                '\u066C' -> sb.append(',')
                 '\u200C', '\u200F', '\u200E' -> sb.append(' ')
                 else -> sb.append(ch.lowercaseChar())
             }
@@ -311,51 +314,165 @@ object SmsCategoryHelper {
         return pattern.containsMatchIn(text)
     }
 
-    private fun matchesAny(text: String, phrases: List<String>): Boolean {
-        return phrases.any { text.contains(it) }
+    private fun matchesAny(compactText: String, spacedText: String, phrases: List<String>): Boolean {
+        return phrases.any { compactText.contains(it) || spacedText.contains(it) }
+    }
+
+    private fun matchesAnyWord(compactText: String, spacedText: String, words: List<String>): Boolean {
+        return words.any { containsWord(compactText, it) || containsWord(spacedText, it) }
     }
 
     private fun hasStrongPhishingSignal(text: String): Boolean {
-        if (matchesAny(text, strongPhishingPhrases)) return true
+        if (strongPhishingPhrases.any { text.contains(it) }) return true
         if (suspiciousLinkRegex.containsMatchIn(text)) {
             return urgencyWords.any { text.contains(it) }
         }
         return false
     }
 
-    private fun matchesBank(text: String, addr: String): Boolean {
-        if (bankSenders.any { containsWord(addr, it) || addr.contains("bank$it") || addr.contains("${it}bank") }) {
-            return true
+    private fun hasPromoOptOut(compactText: String, spacedText: String): Boolean {
+        return matchesAny(compactText, spacedText, promoOptOuts)
+    }
+
+    private fun hasInstallmentAd(compactText: String, spacedText: String): Boolean {
+        return matchesAny(compactText, spacedText, bnplInstallmentPhrases) ||
+            installmentCountRegex.containsMatchIn(compactText) ||
+            installmentCountRegex.containsMatchIn(spacedText)
+    }
+
+    private fun hasCarrierWalletSignal(compactText: String, spacedText: String, addr: String): Boolean {
+        val hasOperatorBrand = matchesAny(compactText, spacedText, carrierBrands) ||
+            operatorSenders.any { addr == it || addr.startsWith("$it ") }
+        if (!hasOperatorBrand) return false
+        return matchesAny(compactText, spacedText, carrierWalletTerms)
+    }
+
+    private fun hasCardSignal(compactText: String, spacedText: String): Boolean {
+        return cardTailRegex.containsMatchIn(compactText) ||
+            cardKeywordRegex.containsMatchIn(compactText) ||
+            cardKeywordRegex.containsMatchIn(spacedText)
+    }
+
+    private fun hasKnownBank(compactText: String, spacedText: String, addr: String): Boolean {
+        if (matchesAny(compactText, spacedText, bankNamePhrases)) return true
+        if (bankSenderTokens.any { addr.contains(it) }) return true
+        return bankSenderWordTokens.any {
+            containsWord(addr, it) || addr.contains("bank$it") || addr.contains("${it}bank")
         }
-        if (matchesAny(text, bankNamePhrases)) return true
-        if (matchesAny(text, bankPhrases)) return true
-        if (bankWordPhrases.any { containsWord(text, it) }) return true
-        return cardTailRegex.containsMatchIn(text)
+    }
+
+    private fun matchesDiscount(compactText: String, spacedText: String): Boolean {
+        return matchesAny(compactText, spacedText, discountPhrases) ||
+            discountPercentRegex.containsMatchIn(compactText) ||
+            discountPercentRegex.containsMatchIn(spacedText)
+    }
+
+    private fun matchesBank(compactText: String, spacedText: String, addr: String): Boolean {
+        val isKnownBank = hasKnownBank(compactText, spacedText, addr)
+        val hasCard = hasCardSignal(compactText, spacedText)
+        val hasBalance = balanceRegex.containsMatchIn(compactText) ||
+            balanceRegex.containsMatchIn(spacedText)
+        val hasStrongBalance = strongBalanceCueRegex.containsMatchIn(compactText) ||
+            strongBalanceCueRegex.containsMatchIn(spacedText)
+        val hasAmount = amountRegex.containsMatchIn(compactText)
+        val hasCorePhrase = matchesAny(compactText, spacedText, coreBankPhrases) ||
+            matchesAnyWord(compactText, spacedText, bankWordPhrases)
+        val hasLoanPhrase = matchesAnyWord(compactText, spacedText, bankLoanPhrases)
+        val hasActionVerb = matchesAny(compactText, spacedText, bankActionVerbs) ||
+            matchesAnyWord(compactText, spacedText, bankWordPhrases)
+
+        if (!isKnownBank && !hasCard && !hasStrongBalance &&
+            hasCarrierWalletSignal(compactText, spacedText, addr)
+        ) {
+            return false
+        }
+
+        val hasPromoOptOut = hasPromoOptOut(compactText, spacedText)
+        val hasRealTxEvidence = hasAmount || hasStrongBalance || hasCard
+        if (hasPromoOptOut) {
+            if (!hasRealTxEvidence) return false
+            val strongBankOptOutOverride = hasCard ||
+                hasStrongBalance ||
+                (isKnownBank && hasAmount && hasActionVerb)
+            if (!strongBankOptOutOverride) return false
+        }
+
+        if (isKnownBank) {
+            val hasMarketingOnly = matchesAny(compactText, spacedText, bankMarketingPhrases)
+            if (hasMarketingOnly && !hasRealTxEvidence) return false
+            return hasCorePhrase || hasLoanPhrase || hasBalance || hasCard || hasAmount
+        }
+
+        val hasCommercialConflict = hasInstallmentAd(compactText, spacedText) ||
+            matchesDiscount(compactText, spacedText) ||
+            matchesAny(compactText, spacedText, nonBankShopPhrases)
+        if (hasCommercialConflict && !hasCard && !hasStrongBalance) {
+            return false
+        }
+
+        val actionPlusAmount = hasActionVerb && hasAmount
+        val cardPlusEvidence = hasCard && (hasAmount || hasBalance || hasActionVerb || hasCorePhrase)
+        val coreOrLoanPlusMoney = (hasCorePhrase || hasLoanPhrase) && (hasAmount || hasBalance)
+        return actionPlusAmount || hasStrongBalance || cardPlusEvidence || coreOrLoanPlusMoney
+    }
+
+    private fun matchesBill(compactText: String, spacedText: String): Boolean {
+        val hasBillId = matchesAny(compactText, spacedText, listOf("شناسه قبض", "شناسه پرداخت"))
+        if (!hasBillId &&
+            (hasPromoOptOut(compactText, spacedText) ||
+                matchesDiscount(compactText, spacedText) ||
+                hasInstallmentAd(compactText, spacedText))
+        ) {
+            return false
+        }
+        return matchesAny(compactText, spacedText, billPhrases)
     }
 
     private fun matchesGovernment(text: String, addr: String): Boolean {
-        if (matchesAny(text, govPhrases)) return true
+        if (govPhrases.any { text.contains(it) }) return true
         if (containsWord(text, "ثنا")) return true
         if (govSenders.any { containsWord(addr, it) }) return true
         return govShortCodes.any { addr == it }
     }
 
-    private fun matchesOperator(text: String, addr: String): Boolean {
-        if (matchesAny(text, operatorPhrases)) return true
+    private fun matchesOperator(compactText: String, spacedText: String, addr: String): Boolean {
+        if (matchesAny(compactText, spacedText, operatorPhrases)) return true
         return operatorSenders.any { addr == it || addr.startsWith("$it ") }
     }
 
-    private fun matchesPromo(text: String, addr: String): Boolean {
-        if (matchesAny(text, promoPhrases)) return true
+    private fun matchesPromo(compactText: String, spacedText: String, addr: String): Boolean {
+        if (hasPromoOptOut(compactText, spacedText) ||
+            matchesAny(compactText, spacedText, promoPhrases)) {
+            return true
+        }
         if (addr.length <= 8 && addr.all { it.isDigit() } && !govShortCodes.contains(addr)) {
-            return text.contains("خرید") || text.contains("فروش") || text.contains("محصول")
+            return compactText.contains("خرید") || compactText.contains("فروش") || compactText.contains("محصول")
         }
         return false
     }
 
     private val otpRegex = Regex("(?:code|کد|رمز)\\s*[:=]?\\s*\\d{4,8}", RegexOption.IGNORE_CASE)
     private val cardTailRegex = Regex("\\*{1,4}\\d{4}")
-    private val discountPercentRegex = Regex("\\d{1,3}\\s*[%٪]\\s*(?:off|تخفیف)", RegexOption.IGNORE_CASE)
+    private val cardKeywordRegex = Regex(
+        "(?:\\b\\d{4}[-\\s*]{1,4}(?:\\*{4}|x{4})[-\\s*]{1,4}(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})(?!\\d|\\s*(?:ریال|ريال|تومان|تومن)))",
+    )
+    private val amountRegex = Regex(
+        "(?:مبلغ|مقدار|مبلغ:?)?\\s*([+-]?)\\s*([0-9][0-9,.]*(?:/\\d{3})*)\\s*([+-]?)\\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?)",
+        RegexOption.IGNORE_CASE,
+    )
+    private val balanceRegex = Regex(
+        "(?:مانده(?:\\s+حساب|\\s+قابل\\s+برداشت|\\s+فعلی)?|موجودی(?:\\s+حساب|\\s+کارت|\\s+فعلی)?|balance|bal)\\s*[:=\\-]?\\s*([0-9][0-9,.]*(?:/\\d{3})*)(?:\\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?",
+        RegexOption.IGNORE_CASE,
+    )
+    private val strongBalanceCueRegex = Regex(
+        "(?:(?:مانده(?:\\s+حساب|\\s+قابل\\s+برداشت|\\s+فعلی)?|موجودی\\s+(?:حساب|کارت|فعلی)|balance|bal)\\s*[:=\\-]?\\s*[0-9][0-9,./]*|موجودی\\s*[:=\\-]?\\s*[0-9][0-9,./]*\\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))",
+        RegexOption.IGNORE_CASE,
+    )
+    private val installmentCountRegex = Regex("\\d+\\s*قسطه?")
+    private val discountPercentRegex = Regex(
+        "(?:\\d{1,3}\\s*[%٪]\\s*(?:off|تخفیف)|[%٪]\\s*\\d{1,3}\\s*(?:off|تخفیف)|(?:off|تخفیف)\\s*[:=]?\\s*\\d{1,3}\\s*[%٪])",
+        RegexOption.IGNORE_CASE,
+    )
     private val suspiciousLinkRegex = Regex(
         "https?://(?:bit\\.ly|goo\\.gl|t\\.co|is\\.gd|rb\\.gy|tinyurl|v\\.gd|ow\\.ly)/\\S+",
         RegexOption.IGNORE_CASE,
@@ -370,30 +487,76 @@ object SmsCategoryHelper {
         "activation code", "auth code",
     )
 
-    private val bankPhrases = listOf(
-        "واریز", "برداشت", "موجودی", "مانده حساب", "مانده:", "کارت بانک",
-        "حساب بانک", "تراکنش", "انتقال وجه", "انتقال کارت", "خرید از",
-        "خرید اینترنتی", "قسط", "سپرده", "سود سپرده", "صورتحساب بانک",
-        "کارت به کارت", "ساتنا",
+    private val coreBankPhrases = listOf(
+        "واریز", "واريز", "برداشت", "مانده حساب", "مانده قابل برداشت",
+        "مانده:", "موجودی حساب", "موجودی کارت", "کارت بانک", "حساب بانک",
+        "تراکنش", "انتقال وجه", "انتقال کارت", "کارت به کارت", "ساتنا",
+        "سود سپرده", "صورتحساب بانک", "کسر از حساب",
     )
 
-    private val bankWordPhrases = listOf("پایا", "شبا", "وام")
+    private val bankActionVerbs = listOf(
+        "واریز", "واريز", "برداشت", "خرید", "خريد", "انتقال", "کسر",
+        "بدهکار", "بستانکار", "سود سپرده", "کارت به کارت", "ساتنا",
+        "variz", "bardasht", "deposit", "withdraw", "credit", "debit", "purchase",
+    )
 
-    private val bankSenders = listOf(
-        "bmi", "bsi", "bpi", "mellat", "tejarat", "saderat", "melli",
-        "maskan", "sepah", "parsian", "pasargad", "eghtesad", "saman",
-        "ansar", "keshavarzi", "refah", "shahr", "ayandeh", "dey",
-        "resalat", "karafarin", "sina", "hekmat", "mehr", "gardeshgari",
-        "sanat", "iran zamin", "بانک", "mellibank",
+    private val bankWordPhrases = listOf("پایا", "شبا")
+
+    private val bankLoanPhrases = listOf(
+        "سررسید قسط", "کسر قسط", "قسط تسهیلات", "قسط وام",
+        "پرداخت قسط", "اقساط تسهیلات", "اقساط وام",
+    )
+
+    private val promoOptOuts = listOf(
+        "لغو11", "لغو 11", "لغو ارسال", "عدم دریافت", "unsubscribe", "unsub",
+    )
+
+    private val bnplInstallmentPhrases = listOf("قسطی", "قسطه", "اقساطی")
+
+    private val carrierBrands = listOf(
+        "ایرانسل", "ایرانسل من", "همراه اول", "رایتل", "شاتل موبایل",
+    )
+
+    private val carrierWalletTerms = listOf(
+        "جیب جت", "جیبجت", "بسته اینترنت", "بسته مکالمه",
+        "ترافیک اینترنت", "حجم رایگان", "حجم باقیمانده", "درخواست اعتبار", "شارژ",
+    )
+
+    private val bankMarketingPhrases = listOf("قرعه کشی", "نصب اپلیکیشن", "جشنواره")
+
+    private val nonBankShopPhrases = listOf(
+        "کد رهگیری", "کد پیگیری", "مرسوله", "بسته پستی", "تیپاکس",
+    )
+
+    private val bankSenderTokens = listOf(
+        "blubank", "blu-bank", "wepod", "bankino", "mellat", "bankmellat",
+        "mellatbank", "mellibank", "bankmelli", "saderat", "banksaderat",
+        "saman", "banksaman", "sb24", "pasargad", "bankpasargad", "tejarat",
+        "banktejarat", "sepah", "banksepah", "maskan", "bankmaskan",
+        "keshavarzi", "bki", "refah", "bankrefah", "parsian", "eghtesad",
+        "enbank", "shahrbank", "bankshahr", "ayandeh", "ba24", "daybank",
+        "bankdey", "sarmayeh", "sarmaye", "resalat", "rqbank", "mehriran",
+        "qmb", "karafarin", "sinabank", "banksina", "gardeshgari",
+        "tourismbank", "iranzamin", "iran zamin", "izbank", "postbank",
+        "ttbank", "middleeastbank", "mebank",
+    )
+
+    private val bankSenderWordTokens = listOf(
+        "blu", "bmi", "melli", "bsi", "bpi", "pec", "shahr", "dey",
+        "mehr", "sina", "sanat", "bim", "ansar", "hekmat", "بانک",
     )
 
     private val bankNamePhrases = listOf(
-        "بانک ملی", "بانک ملت", "بانک صادرات", "بانک تجارت", "بانک سپه",
-        "بانک مسکن", "بانک کشاورزی", "بانک رفاه", "بانک پاسارگاد",
-        "بانک پارسیان", "بانک سامان", "بانک اقتصاد", "بانک شهر",
-        "بانک اینده", "بانک دی", "بانک سرمایه", "بانک انصار",
-        "بانک ایران زمین", "بانک کارافرین", "بانک سینا", "بانک حکمت",
-        "بانک رسالت", "بانک مهر", "بانک گردشگری", "بانک صنعت",
+        "بلوبانک", "بلو بانک", "بلوجونیور", "ویپاد", "بانکینو",
+        "بانک ملی", "بانک ملت", "بهپرداخت ملت", "بانک صادرات",
+        "بانک تجارت", "بانک سپه", "بانک مسکن", "بانک کشاورزی",
+        "بانک رفاه", "بانک پاسارگاد", "بانک پارسیان", "اقتصاد نوین",
+        "بانک اقتصاد", "بانک شهر", "بانک اینده", "بانک دی",
+        "بانک سرمایه", "بانک انصار", "بانک ایران زمین", "ایران زمین",
+        "بانک کارافرین", "بانک سینا", "بانک حکمت", "بانک رسالت",
+        "قرض الحسنه رسالت", "بانک مهر ایران", "قرض الحسنه مهر", "بانک مهر",
+        "بانک گردشگری", "بانک صنعت", "پست بانک", "توسعه تعاون",
+        "بانک خاورمیانه",
     )
 
     private val billPhrases = listOf(
@@ -478,8 +641,7 @@ object SmsCategoryHelper {
         "تبلیغ", "پیشنهاد ویژه", "فروش ویژه", "جشنواره", "حراج",
         "فروش فوقالعاده", "فروش فوق العاده", "عضویت", "معرفی محصول",
         "ارسال رایگان", "نصب اپلیکیشن", "دانلود", "ثبت نام رایگان",
-        "لغو ارسال 11", "لغو11", "لغو ارسال", "عدم دریافت",
-        "unsub", "unsubscribe", "opt out", "opt-out", "بازاریابی",
+        "لغو ارسال 11", "opt out", "opt-out", "بازاریابی",
         "همکاری در فروش", "نمایندگی",
     )
 }

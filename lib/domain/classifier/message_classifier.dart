@@ -68,6 +68,7 @@ class MessageClassifier {
     String? normalizedSenderAddress,
   }) {
     final text = normalizeText(body);
+    final spacedText = normalizeText(body, zwnjAsSpace: true);
     final addr = normalizeText(senderAddress);
     final normPhone = normalizedSenderAddress ?? normalizePhone(senderAddress);
 
@@ -85,6 +86,7 @@ class MessageClassifier {
       if (rule.targetCategoryId == 'bank') {
         return _extractBankMetadata(
           text: text,
+          spacedText: spacedText,
           rawBody: body,
           rawAddress: senderAddress,
           addr: addr,
@@ -116,6 +118,7 @@ class MessageClassifier {
     // ── 2. Bank / Financial ──
     final bankResult = _matchesBank(
       text: text,
+      spacedText: spacedText,
       addr: addr,
       rawBody: body,
       rawAddress: senderAddress,
@@ -125,7 +128,7 @@ class MessageClassifier {
     }
 
     // ── 3. Bill / Utility ──
-    if (_matchesBill(text, addr)) {
+    if (_matchesBill(text, spacedText, addr)) {
       return const ClassificationResult(categoryId: 'bill');
     }
 
@@ -135,12 +138,12 @@ class MessageClassifier {
     }
 
     // ── 5. Telecom Operator ──
-    if (_matchesOperator(text, addr)) {
+    if (_matchesOperator(text, spacedText, addr)) {
       return const ClassificationResult(categoryId: 'operator');
     }
 
     // ── 6. Order / Delivery ──
-    if (_matchesOrder(text, addr)) {
+    if (_matchesOrder(text, spacedText, addr)) {
       return const ClassificationResult(categoryId: 'order');
     }
 
@@ -150,7 +153,7 @@ class MessageClassifier {
     }
 
     // ── 8. Discount / Coupon ──
-    if (_matchesDiscount(text)) {
+    if (_matchesDiscount(text, spacedText)) {
       return const ClassificationResult(categoryId: 'discount');
     }
 
@@ -160,7 +163,7 @@ class MessageClassifier {
     }
 
     // ── 10. Promotional / Advertising ──
-    if (_matchesPromo(text, addr)) {
+    if (_matchesPromo(text, spacedText, addr)) {
       return const ClassificationResult(categoryId: 'promo');
     }
 
@@ -219,34 +222,102 @@ class MessageClassifier {
 
   // ─────────────────────────── BANK ───────────────────────────
 
-  static const _bankPhrases = [
+  /// Core bank transaction/account phrases checked on ZWNJ-normalized text.
+  ///
+  /// Ambiguous marketing/commerce triggers (`قسط`, `خرید از`, `خرید اینترنتی`)
+  /// are excluded here so BNPL installment ads (`قسطی`, `۴قسطه`) and shop
+  /// notifications never match `bank` as standalone keywords.
+  static const _coreBankPhrases = [
     'واریز',
+    'واريز',
     'برداشت',
-    'موجودی',
     'مانده حساب',
+    'مانده قابل برداشت',
     'مانده:',
+    'موجودی حساب',
+    'موجودی کارت',
     'کارت بانک',
     'حساب بانک',
     'تراکنش',
     'انتقال وجه',
     'انتقال کارت',
-    'خرید از',
-    'خرید اینترنتی',
-    'قسط',
-    'سپرده',
-    'سود سپرده',
-    'صورتحساب بانک',
     'کارت به کارت',
     'ساتنا',
+    'سود سپرده',
+    'صورتحساب بانک',
+    'کسر از حساب',
   ];
 
-  /// Short bank terms that can appear as substrings in unrelated words
-  /// (e.g. "پایا" in "پایان", "وام" in "دوام", "شبا" in "شبانه").
+  /// Transaction action verbs accepted when paired with currency amount, card
+  /// tail, balance, or a known bank sender.
+  static const _bankActionVerbs = [
+    'واریز',
+    'واريز',
+    'برداشت',
+    'خرید',
+    'خريد',
+    'انتقال',
+    'کسر',
+    'بدهکار',
+    'بستانکار',
+    'سود سپرده',
+    'کارت به کارت',
+    'ساتنا',
+    'variz',
+    'bardasht',
+    'deposit',
+    'withdraw',
+    'credit',
+    'debit',
+    'purchase',
+  ];
+
+  /// Short bank terms checked on word boundaries so substrings like
+  /// `پایان` / `دوام` / `شبانه` are excluded.
   static const _bankWordPhrases = [
     'پایا',
     'شبا',
-    'وام',
   ];
+
+  /// Multi-word loan phrases checked with word boundaries so BNPL words like
+  /// `قسطی`, `قسطه`, `۴قسطه` cannot trigger bank classification.
+  static const _bankLoanPhrases = [
+    'سررسید قسط',
+    'کسر قسط',
+    'قسط تسهیلات',
+    'قسط وام',
+    'پرداخت قسط',
+    'اقساط تسهیلات',
+    'اقساط وام',
+  ];
+
+  static const _carrierWalletTerms = [
+    'جیب جت',
+    'جیبجت',
+    'بسته اینترنت',
+    'بسته مکالمه',
+    'ترافیک اینترنت',
+    'حجم رایگان',
+    'حجم باقیمانده',
+    'درخواست اعتبار',
+    'شارژ',
+  ];
+
+  static const _carrierBrands = [
+    'ایرانسل',
+    'ایرانسل من',
+    'همراه اول',
+    'رایتل',
+    'شاتل موبایل',
+  ];
+
+  static const _bnplInstallmentPhrases = [
+    'قسطی',
+    'قسطه',
+    'اقساطی',
+  ];
+
+  static final _installmentCountRegex = RegExp(r'\d+\s*قسطه?');
 
   /// Regex matching card numbers like *1234, **1234, ***1234, ****1234
   static final _cardStarRegex = RegExp(r'\*{1,4}(\d{4})');
@@ -256,63 +327,188 @@ class MessageClassifier {
     r'(?:\b\d{4}[-\s*]{1,4}(?:\*{4}|x{4})[-\s*]{1,4}(\d{4})\b|(?:کارت|حساب)\s*[:=]?\s*\*?(\d{4})(?!\d|\s*(?:ریال|ريال|تومان|تومن)))',
   );
 
-  /// Regex for Rial/Toman amounts like "1,500,000 ریال", "2,500,000- ریال", or "150,000 تومان"
+  /// Regex for Rial/Toman amounts like "1,500,000 ریال", "1/500/000 ریال",
+  /// "2,500,000- ریال", or "150,000 تومان". Slash separator requires exact
+  /// 3-digit groups so Jalali dates (`1405/09/15`) never parse as amounts.
   static final _amountRegex = RegExp(
-    r'(?:مبلغ|مقدار|مبلغ:?)?\s*([+-]?)\s*([0-9][0-9,\.]*)\s*([+-]?)\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?)',
+    r'(?:مبلغ|مقدار|مبلغ:?)?\s*([+-]?)\s*([0-9][0-9,\.]*(?:/\d{3})*)\s*([+-]?)\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?)',
     caseSensitive: false,
   );
 
   /// Regex extracting balance after `مانده` / `موجودی` (with optional trailing Rial/Toman).
   static final _balanceRegex = RegExp(
-    r'(?:مانده(?:\s+حساب|\s+قابل\s+برداشت|\s+فعلی)?|موجودی(?:\s+حساب|\s+فعلی)?|balance|bal)\s*[:=\-]?\s*([0-9][0-9,\.]*)(?:\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?',
+    r'(?:مانده(?:\s+حساب|\s+قابل\s+برداشت|\s+فعلی)?|موجودی(?:\s+حساب|\s+کارت|\s+فعلی)?|balance|bal)\s*[:=\-]?\s*([0-9][0-9,\.]*(?:/\d{3})*)(?:\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?',
     caseSensitive: false,
   );
 
+  /// Standalone numeric balance cue (`مانده 12,000,000` or `موجودی حساب 500000`)
+  /// without false-matching non-financial stock text (`موجودی کالا: 5 عدد`).
+  static final _strongBalanceCueRegex = RegExp(
+    r'(?:(?:مانده(?:\s+حساب|\s+قابل\s+برداشت|\s+فعلی)?|موجودی\s+(?:حساب|کارت|فعلی)|balance|bal)\s*[:=\-]?\s*[0-9][0-9,\./]*|موجودی\s*[:=\-]?\s*[0-9][0-9,\./]*\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))',
+    caseSensitive: false,
+  );
+
+  bool _hasAnyPhrase(String text, String spacedText, List<String> phrases) {
+    for (final phrase in phrases) {
+      if (text.contains(phrase) || spacedText.contains(phrase)) return true;
+    }
+    return false;
+  }
+
+  bool _hasAnyWordPhrase(
+    String text,
+    String spacedText,
+    List<String> phrases,
+  ) {
+    for (final word in phrases) {
+      if (_containsWord(text, word) || _containsWord(spacedText, word)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  static const _promoOptOutPhrases = [
+    'لغو11',
+    'لغو 11',
+    'لغو ارسال',
+    'عدم دریافت',
+    'unsubscribe',
+    'unsub',
+  ];
+
+  bool _hasPromoOptOut(String text, String spacedText) {
+    return _hasAnyPhrase(text, spacedText, _promoOptOutPhrases);
+  }
+
+  bool _hasInstallmentAd(String text, String spacedText) {
+    if (_hasAnyPhrase(text, spacedText, _bnplInstallmentPhrases)) return true;
+    return _installmentCountRegex.hasMatch(text) ||
+        _installmentCountRegex.hasMatch(spacedText);
+  }
+
+  bool _hasCarrierWalletSignal(String text, String spacedText, String addr) {
+    final hasOperatorBrand = _hasAnyPhrase(text, spacedText, _carrierBrands) ||
+        _operatorSenders.any((s) => addr == s || addr.startsWith('$s '));
+    if (!hasOperatorBrand) return false;
+    return _hasAnyPhrase(text, spacedText, _carrierWalletTerms);
+  }
+
+  bool _hasCardSignal(String text, String spacedText) {
+    return _cardStarRegex.hasMatch(text) ||
+        _cardKeywordRegex.hasMatch(text) ||
+        _cardKeywordRegex.hasMatch(spacedText);
+  }
+
+  bool _hasNonBankShopSignal(String text, String spacedText) {
+    return _hasAnyPhrase(text, spacedText, const [
+      'کد رهگیری',
+      'کد پیگیری',
+      'مرسوله',
+      'بسته پستی',
+      'تیپاکس',
+    ]);
+  }
+
   ClassificationResult? _matchesBank({
     required String text,
+    required String spacedText,
     required String addr,
     required String rawBody,
     required String rawAddress,
   }) {
     final knownBank = BankIdentifier.matchKnownBank(
       normalizedText: text,
+      spacedText: spacedText,
       normalizedAddress: addr,
     );
-    var isBank = knownBank != null;
+    final senderHasBankWord = _containsWord(addr, 'بانک');
+    final isKnownOrNamedBank = knownBank != null || senderHasBankWord;
 
-    if (!isBank && _containsWord(addr, 'بانک')) {
-      isBank = true;
+    final hasCard = _hasCardSignal(text, spacedText);
+    final hasBalance = _balanceRegex.hasMatch(text) ||
+        _balanceRegex.hasMatch(spacedText);
+    final hasStrongBalance = _strongBalanceCueRegex.hasMatch(text) ||
+        _strongBalanceCueRegex.hasMatch(spacedText);
+    final hasAmount = _amountRegex.hasMatch(text);
+    final hasCoreBankPhrase = _hasAnyPhrase(text, spacedText, _coreBankPhrases) ||
+        _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
+    final hasLoanPhrase =
+        _hasAnyWordPhrase(text, spacedText, _bankLoanPhrases);
+    final hasActionVerb =
+        _hasAnyPhrase(text, spacedText, _bankActionVerbs) ||
+            _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
+
+    // 1. Carrier credit/wallet promos (e.g. Irancell JibJet mentioning واریز ریال)
+    // must go to Operator unless backed by a real bank or masked bank card/balance.
+    if (!isKnownOrNamedBank &&
+        !hasCard &&
+        !hasStrongBalance &&
+        _hasCarrierWalletSignal(text, spacedText, addr)) {
+      return null;
     }
 
-    // Check bank action phrases in body
-    if (!isBank) {
-      for (final phrase in _bankPhrases) {
-        if (text.contains(phrase)) {
-          isBank = true;
-          break;
-        }
+    // 2. Promo opt-out guard (لغو11 / لغو۱۱ / لغو ارسال):
+    // Require concrete transaction evidence (card, balance, or known-bank tx)
+    // so marketing SMS with بانک/وام/تخفیف never pollute the bank folder.
+    final hasPromoOptOut = _hasPromoOptOut(text, spacedText);
+    final hasRealTxEvidence = hasAmount || hasStrongBalance || hasCard;
+    if (hasPromoOptOut) {
+      if (!hasRealTxEvidence) return null;
+      final strongBankOptOutOverride = hasCard ||
+          hasStrongBalance ||
+          (isKnownOrNamedBank && hasAmount && hasActionVerb);
+      if (!strongBankOptOutOverride) return null;
+    }
+
+    var isBank = false;
+    if (isKnownOrNamedBank) {
+      final hasMarketingOnly = _hasAnyPhrase(text, spacedText, const [
+        'قرعه کشی',
+        'نصب اپلیکیشن',
+        'جشنواره',
+      ]);
+      if (hasMarketingOnly && !hasRealTxEvidence) {
+        return null;
       }
-    }
-
-    // Check short bank terms with word boundaries
-    if (!isBank) {
-      for (final word in _bankWordPhrases) {
-        if (_containsWord(text, word)) {
-          isBank = true;
-          break;
-        }
+      isBank = hasCoreBankPhrase ||
+          hasLoanPhrase ||
+          hasBalance ||
+          hasCard ||
+          hasAmount;
+    } else {
+      // Unknown/numeric short code: guard against BNPL ads, discount offers, and order confirmations
+      // unless accompanied by a real bank card or balance.
+      final hasCommercialConflict = _hasInstallmentAd(text, spacedText) ||
+          _matchesDiscount(text, spacedText) ||
+          _hasNonBankShopSignal(text, spacedText);
+      if (hasCommercialConflict && !hasCard && !hasStrongBalance) {
+        return null;
       }
-    }
 
-    // Check card tail pattern
-    if (!isBank && _cardStarRegex.hasMatch(text)) {
-      isBank = true;
+      // Accept genuine short numeric-sender bank SMS (>= 2 distinct bank signals):
+      // A) Bank action verb + currency amount (e.g. واریز/برداشت/خرید/انتقال + ریال/تومان)
+      final actionPlusAmount = hasActionVerb && hasAmount;
+      // B) Genuine numeric balance cue (مانده <digits> / موجودی حساب <digits> / موجودی <digits> ریال)
+      final balanceSignal = hasStrongBalance;
+      // C) Masked card / account + amount, balance, or bank action
+      final cardPlusBankEvidence =
+          hasCard && (hasAmount || hasBalance || hasActionVerb || hasCoreBankPhrase);
+      // D) Core/loan bank term + currency or balance
+      final coreOrLoanPlusMoney =
+          (hasCoreBankPhrase || hasLoanPhrase) && (hasAmount || hasBalance);
+
+      isBank = actionPlusAmount ||
+          balanceSignal ||
+          cardPlusBankEvidence ||
+          coreOrLoanPlusMoney;
     }
 
     if (!isBank) return null;
 
     return _extractBankMetadata(
       text: text,
+      spacedText: spacedText,
       rawBody: rawBody,
       rawAddress: rawAddress,
       addr: addr,
@@ -328,9 +524,11 @@ class MessageClassifier {
     String? matchedCustomRuleId,
   }) {
     final text = normalizeText(body);
+    final spacedText = normalizeText(body, zwnjAsSpace: true);
     final addr = normalizeText(senderAddress);
     return _extractBankMetadata(
       text: text,
+      spacedText: spacedText,
       rawBody: body,
       rawAddress: senderAddress,
       addr: addr,
@@ -340,6 +538,7 @@ class MessageClassifier {
 
   ClassificationResult _extractBankMetadata({
     required String text,
+    required String spacedText,
     required String rawBody,
     required String rawAddress,
     required String addr,
@@ -349,11 +548,12 @@ class MessageClassifier {
     final resolvedKnown = knownBank ??
         BankIdentifier.matchKnownBank(
           normalizedText: text,
+          spacedText: spacedText,
           normalizedAddress: addr,
         );
-    final tx = _parseTransaction(text);
-    final balanceRial = _parseBalance(text);
-    final cardTail = _parseCardTail(text);
+    final tx = _parseTransaction(spacedText);
+    final balanceRial = _parseBalance(spacedText);
+    final cardTail = _parseCardTail(spacedText);
     final bankName = resolvedKnown ??
         BankIdentifier.resolveBankName(rawBody: rawBody, rawAddress: rawAddress);
 
@@ -392,11 +592,18 @@ class MessageClassifier {
     'جریمه',
   ];
 
-  bool _matchesBill(String text, String addr) {
-    for (final phrase in _billPhrases) {
-      if (text.contains(phrase)) return true;
+  bool _matchesBill(String text, String spacedText, String addr) {
+    final hasBillIdentifier = _hasAnyPhrase(text, spacedText, const [
+      'شناسه قبض',
+      'شناسه پرداخت',
+    ]);
+    if (!hasBillIdentifier &&
+        (_hasPromoOptOut(text, spacedText) ||
+            _matchesDiscount(text, spacedText) ||
+            _hasInstallmentAd(text, spacedText))) {
+      return false;
     }
-    return false;
+    return _hasAnyPhrase(text, spacedText, _billPhrases);
   }
 
   // ────────────────────── GOVERNMENT ──────────────────────────
@@ -489,10 +696,8 @@ class MessageClassifier {
     '100', '1000', '2000',
   ];
 
-  bool _matchesOperator(String text, String addr) {
-    for (final phrase in _operatorPhrases) {
-      if (text.contains(phrase)) return true;
-    }
+  bool _matchesOperator(String text, String spacedText, String addr) {
+    if (_hasAnyPhrase(text, spacedText, _operatorPhrases)) return true;
     for (final sender in _operatorSenders) {
       if (addr == sender || addr.startsWith('$sender ')) return true;
     }
@@ -530,10 +735,8 @@ class MessageClassifier {
     'tipax',
   ];
 
-  bool _matchesOrder(String text, String addr) {
-    for (final phrase in _orderPhrases) {
-      if (text.contains(phrase)) return true;
-    }
+  bool _matchesOrder(String text, String spacedText, String addr) {
+    if (_hasAnyPhrase(text, spacedText, _orderPhrases)) return true;
     for (final sender in _orderSenders) {
       if (addr.contains(sender)) return true;
     }
@@ -595,17 +798,17 @@ class MessageClassifier {
     'هدیه تخفیف',
   ];
 
-  /// Matches "50% off" or "۳۰٪ تخفیف" etc.
+  /// Matches "50% off", "۳۰٪ تخفیف", "%40تخفیف", or "تخفیف ۸۲%".
   static final _discountPercentRegex = RegExp(
-    r'\d{1,3}\s*[%٪]\s*(?:off|تخفیف)',
+    r'(?:\d{1,3}\s*[%٪]\s*(?:off|تخفیف)|[%٪]\s*\d{1,3}\s*(?:off|تخفیف)|(?:off|تخفیف)\s*[:=]?\s*\d{1,3}\s*[%٪])',
     caseSensitive: false,
   );
 
-  bool _matchesDiscount(String text) {
-    for (final phrase in _discountPhrases) {
-      if (text.contains(phrase)) return true;
-    }
-    return _discountPercentRegex.hasMatch(text);
+  bool _matchesDiscount(String text, [String? spacedText]) {
+    final spaced = spacedText ?? text;
+    if (_hasAnyPhrase(text, spaced, _discountPhrases)) return true;
+    return _discountPercentRegex.hasMatch(text) ||
+        _discountPercentRegex.hasMatch(spaced);
   }
 
   // ─────────────────────── SUSPICIOUS ────────────────────────
@@ -677,11 +880,6 @@ class MessageClassifier {
     'دانلود',
     'ثبت نام رایگان',
     'لغو ارسال 11',
-    'لغو11',
-    'لغو ارسال',
-    'عدم دریافت',
-    'unsub',
-    'unsubscribe',
     'opt out',
     'opt-out',
     'بازاریابی',
@@ -689,9 +887,10 @@ class MessageClassifier {
     'نمایندگی',
   ];
 
-  bool _matchesPromo(String text, String addr) {
-    for (final phrase in _promoPhrases) {
-      if (text.contains(phrase)) return true;
+  bool _matchesPromo(String text, String spacedText, String addr) {
+    if (_hasPromoOptOut(text, spacedText) ||
+        _hasAnyPhrase(text, spacedText, _promoPhrases)) {
+      return true;
     }
     // Senders that are known promo channels
     if (addr.length <= 8 && RegExp(r'^\d+$').hasMatch(addr) && !_isKnownGovNumber(addr)) {
@@ -765,9 +964,10 @@ class MessageClassifier {
     final match = selectedMatch ?? matches.first;
 
     final signPrefix = match.group(1) ?? '';
-    final rawAmount = (match.group(2) ?? '').replaceAll(RegExp(r'[,\.]+$'), '');
+    final rawAmount =
+        (match.group(2) ?? '').replaceAll(RegExp(r'[,\./]+$'), '');
     final signSuffix = match.group(3) ?? '';
-    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\.]'), '');
+    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\./]'), '');
     final amount = int.tryParse(cleanedAmount);
     if (amount == null || amount <= 0) return null;
 
@@ -797,8 +997,9 @@ class MessageClassifier {
     final match = _balanceRegex.firstMatch(text);
     if (match == null) return null;
 
-    final rawAmount = (match.group(1) ?? '').replaceAll(RegExp(r'[,\.]+$'), '');
-    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\.]'), '');
+    final rawAmount =
+        (match.group(1) ?? '').replaceAll(RegExp(r'[,\./]+$'), '');
+    final cleanedAmount = rawAmount.replaceAll(RegExp(r'[,\./]'), '');
     final amount = int.tryParse(cleanedAmount);
     if (amount == null || amount < 0) return null;
 
