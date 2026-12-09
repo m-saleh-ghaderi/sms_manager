@@ -281,10 +281,10 @@ void main() {
       // Dead tune icon button was removed from HomeSearchBar.
       expect(find.byIcon(Icons.tune), findsNothing);
       expect(find.byIcon(Icons.tune_rounded), findsNothing);
-      // Hero summary shows unread/total counts and Discount Codes shortcut.
+      // Hero summary shows unread/total counts without shortcut pill.
       expect(find.text('خوانده‌نشده'), findsOneWidget);
       expect(find.text('کل پیام‌ها'), findsOneWidget);
-      expect(find.text('کد تخفیف (۱)'), findsOneWidget);
+      expect(find.textContaining('کد تخفیف'), findsNothing);
       expect(find.textContaining('کدهای تأیید'), findsNothing);
 
       // Toggle Edit Order mode and move first card down using single-tap accessible button.

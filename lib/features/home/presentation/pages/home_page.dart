@@ -119,10 +119,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     context.push(uri);
   }
 
-  void _openDiscountCategory() {
-    context.go(AppRouter.discountsPath);
-  }
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -172,7 +168,6 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
               totalMessages += entry.value.total;
               totalUnread += entry.value.unread;
             }
-            final discountUnread = counts['discount']?.unread ?? 0;
 
             final categories = AppConstants.mockCategories.map((cat) {
               final count = counts[cat.id] ?? CategoryCount.zero;
@@ -189,10 +184,11 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                 // Search Bar
                 HomeSearchBar(onTap: _openInboxPage),
 
-                // Hero Summary + Inline SIM Selector + Quick Discount Shortcut
+                // Hero Summary + Inline SIM Selector
                 Padding(
                   padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
                   child: Container(
+                    width: double.infinity,
                     padding: const EdgeInsets.all(14),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -205,67 +201,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
-                            Expanded(
-                              child: Wrap(
-                                spacing: 14,
-                                runSpacing: 6,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  _HeroStatItem(
-                                    label: l10n.unreadSummaryLabel,
-                                    value: l10n.digits(totalUnread),
-                                    valueColor: semantic.onHero,
-                                    labelColor: semantic.onHeroMuted,
-                                  ),
-                                  _HeroStatItem(
-                                    label: l10n.totalMessagesShortLabel,
-                                    value: l10n.digits(totalMessages),
-                                    valueColor: semantic.onHero,
-                                    labelColor: semantic.onHeroMuted,
-                                  ),
-                                ],
-                              ),
+                            _HeroStatItem(
+                              label: l10n.unreadSummaryLabel,
+                              value: l10n.digits(totalUnread),
+                              valueColor: semantic.onHero,
+                              labelColor: semantic.onHeroMuted,
                             ),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: _openDiscountCategory,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withValues(alpha: 0.14),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.22),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.local_offer_rounded,
-                                      size: 16,
-                                      color: semantic.onHero,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      discountUnread > 0
-                                          ? '${l10n.homeDiscountShortcut} (${l10n.digits(discountUnread)})'
-                                          : l10n.homeDiscountShortcut,
-                                      style: AppTextStyles.tabular(
-                                        theme.textTheme.labelMedium?.copyWith(
-                                          color: semantic.onHero,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
+                            _HeroStatItem(
+                              label: l10n.totalMessagesShortLabel,
+                              value: l10n.digits(totalMessages),
+                              valueColor: semantic.onHero,
+                              labelColor: semantic.onHeroMuted,
                             ),
                           ],
                         ),
