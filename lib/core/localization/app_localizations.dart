@@ -108,6 +108,13 @@ class AppLocalizations {
   String get navInsights => _pick('تراکنش‌ها', 'Insights');
   String get navDiscounts => _pick('تخفیفات', 'Discounts');
   String get navSettings => _pick('تنظیمات', 'Settings');
+  String get exitConfirmTitle => _pick('خروج از برنامه', 'Exit App');
+  String get exitConfirmMessage => _pick(
+        'آیا مطمئن هستید که می‌خواهید از برنامه خارج شوید؟',
+        'Are you sure you want to exit the app?',
+      );
+  String get exitConfirmNo => _pick('خیر', 'No');
+  String get exitConfirmYes => _pick('بله، خروج', 'Yes, Exit');
 
   // ── Splash Screen ──
 

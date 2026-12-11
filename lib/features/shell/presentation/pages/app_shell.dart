@@ -1,11 +1,13 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
+import '../widgets/exit_confirmation_dialog.dart';
 
 /// Main application shell providing persistent bottom navigation.
 ///
@@ -13,11 +15,21 @@ import '../../../../core/theme/app_semantic_colors.dart';
 /// receives the currently active tab page, while the custom animated bottom
 /// navigation bar remains visible across all tabs with a gliding top indicator
 /// line and subtle glow pulse on selection (Option 3, purely visual).
-class AppShell extends StatelessWidget {
+///
+/// Also intercepts root back navigation when no pushed page or modal covers the
+/// shell so the user is asked for confirmation before exiting the app.
+class AppShell extends StatefulWidget {
   const AppShell({super.key, required this.child});
 
   /// The routed page content displayed above the navigation bar.
   final Widget child;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  bool _isExitDialogOpen = false;
 
   /// Determines the active tab index from the current route location.
   int _currentIndex(BuildContext context) {
@@ -42,38 +54,58 @@ class AppShell extends StatelessWidget {
     }
   }
 
+  Future<void> _handleExitRequest() async {
+    if (_isExitDialogOpen) return;
+    _isExitDialogOpen = true;
+    try {
+      final shouldExit = await showExitConfirmationDialog(context);
+      if (shouldExit && mounted) {
+        await SystemNavigator.pop();
+      }
+    } finally {
+      _isExitDialogOpen = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final currentIndex = _currentIndex(context);
 
-    return Scaffold(
-      body: child,
-      bottomNavigationBar: _GlideGlowBottomNavBar(
-        selectedIndex: currentIndex,
-        onSelected: (index) => _onDestinationSelected(context, index),
-        items: [
-          _NavItemData(
-            icon: Icons.home_outlined,
-            selectedIcon: Icons.home_rounded,
-            label: l10n.navHome,
-          ),
-          _NavItemData(
-            icon: Icons.insights_outlined,
-            selectedIcon: Icons.insights_rounded,
-            label: l10n.navInsights,
-          ),
-          _NavItemData(
-            icon: Icons.local_offer_outlined,
-            selectedIcon: Icons.local_offer_rounded,
-            label: l10n.navDiscounts,
-          ),
-          _NavItemData(
-            icon: Icons.settings_outlined,
-            selectedIcon: Icons.settings_rounded,
-            label: l10n.navSettings,
-          ),
-        ],
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        _handleExitRequest();
+      },
+      child: Scaffold(
+        body: widget.child,
+        bottomNavigationBar: _GlideGlowBottomNavBar(
+          selectedIndex: currentIndex,
+          onSelected: (index) => _onDestinationSelected(context, index),
+          items: [
+            _NavItemData(
+              icon: Icons.home_outlined,
+              selectedIcon: Icons.home_rounded,
+              label: l10n.navHome,
+            ),
+            _NavItemData(
+              icon: Icons.insights_outlined,
+              selectedIcon: Icons.insights_rounded,
+              label: l10n.navInsights,
+            ),
+            _NavItemData(
+              icon: Icons.local_offer_outlined,
+              selectedIcon: Icons.local_offer_rounded,
+              label: l10n.navDiscounts,
+            ),
+            _NavItemData(
+              icon: Icons.settings_outlined,
+              selectedIcon: Icons.settings_rounded,
+              label: l10n.navSettings,
+            ),
+          ],
+        ),
       ),
     );
   }
