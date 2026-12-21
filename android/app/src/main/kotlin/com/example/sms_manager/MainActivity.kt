@@ -20,6 +20,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
     private val CHANNEL = "com.example.sms_manager/sms"
@@ -29,11 +30,42 @@ class MainActivity : FlutterActivity() {
 
     private var pendingCredentialResult: MethodChannel.Result? = null
     private var activeCancellationSignal: CancellationSignal? = null
+    private val smsQueryExecutor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Prevent SMS, OTP, and bank balance exposure in screenshots and Recents.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    override fun onDestroy() {
+        activeCancellationSignal?.cancel()
+        activeCancellationSignal = null
+        smsQueryExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    private fun runSmsQuery(
+        result: MethodChannel.Result,
+        errorCode: String,
+        query: () -> Any?,
+    ) {
+        smsQueryExecutor.execute {
+            try {
+                val value = query()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        result.success(value)
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        result.error(errorCode, e.localizedMessage, null)
+                    }
+                }
+            }
+        }
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -57,17 +89,14 @@ class MainActivity : FlutterActivity() {
                     val beforeId = (call.argument<Number>("beforeId"))?.toLong()
                     val minDate = (call.argument<Number>("minDate"))?.toLong()
                     val limit = call.argument<Int>("limit") ?: 100
-                    try {
-                        val messages = readSmsMessages(
+                    runSmsQuery(result, "SMS_READ_ERROR") {
+                        readSmsMessages(
                             Telephony.Sms.Inbox.CONTENT_URI,
                             afterId = afterId,
                             beforeId = beforeId,
                             minDate = minDate,
                             limit = limit,
                         )
-                        result.success(messages)
-                    } catch (e: Exception) {
-                        result.error("SMS_READ_ERROR", e.localizedMessage, null)
                     }
                 }
                 "getSentSms" -> {
@@ -75,36 +104,27 @@ class MainActivity : FlutterActivity() {
                     val beforeId = (call.argument<Number>("beforeId"))?.toLong()
                     val minDate = (call.argument<Number>("minDate"))?.toLong()
                     val limit = call.argument<Int>("limit") ?: 100
-                    try {
-                        val messages = readSmsMessages(
+                    runSmsQuery(result, "SMS_SENT_READ_ERROR") {
+                        readSmsMessages(
                             Telephony.Sms.Sent.CONTENT_URI,
                             afterId = afterId,
                             beforeId = beforeId,
                             minDate = minDate,
                             limit = limit,
                         )
-                        result.success(messages)
-                    } catch (e: Exception) {
-                        result.error("SMS_SENT_READ_ERROR", e.localizedMessage, null)
                     }
                 }
                 "getInboxCount" -> {
-                    try {
-                        val count = getInboxCount()
-                        result.success(count)
-                    } catch (e: Exception) {
-                        result.error("SMS_COUNT_ERROR", e.localizedMessage, null)
+                    runSmsQuery(result, "SMS_COUNT_ERROR") {
+                        getInboxCount()
                     }
                 }
                 "findRecentSmsId" -> {
                     val address = call.argument<String>("address") ?: ""
                     val body = call.argument<String>("body") ?: ""
                     val minDate = (call.argument<Number>("minDate"))?.toLong()
-                    try {
-                        val smsId = findRecentSmsId(address, body, minDate)
-                        result.success(smsId)
-                    } catch (e: Exception) {
-                        result.error("SMS_FIND_ERROR", e.localizedMessage, null)
+                    runSmsQuery(result, "SMS_FIND_ERROR") {
+                        findRecentSmsId(address, body, minDate)
                     }
                 }
                 "dialNumber" -> {
@@ -404,7 +424,7 @@ class MainActivity : FlutterActivity() {
         val selection = conditions.takeIf { it.isNotEmpty() }?.joinToString(" AND ")
         val selectionArgs = args.takeIf { it.isNotEmpty() }?.toTypedArray()
 
-        val safeLimit = limit.coerceAtLeast(1)
+        val safeLimit = limit.coerceIn(1, 500)
         val baseOrder = if (afterId != null && beforeId == null) {
             "${Telephony.Sms._ID} ASC"
         } else {
@@ -444,7 +464,7 @@ class MainActivity : FlutterActivity() {
                 val date = if (dateIndex != -1) it.getLong(dateIndex) else 0L
                 val read = if (readIndex != -1) it.getInt(readIndex) == 1 else false
                 val subId = if (subIdIndex != -1) it.getInt(subIdIndex) else -1
-                val simSlot = simMap[subId] ?: if (subId > 0) subId else null
+                val simSlot = simMap[subId]
 
                 messages.add(
                     mapOf(
@@ -464,16 +484,34 @@ class MainActivity : FlutterActivity() {
 
     private fun getInboxCount(): Int {
         val uri: Uri = Telephony.Sms.Inbox.CONTENT_URI
-        val cursor: Cursor? = contentResolver.query(
-            uri,
-            arrayOf("count(*)"),
-            null,
-            null,
+        val countFromProjection = try {
+            contentResolver.query(uri, arrayOf("count(*)"), null, null, null)?.use {
+                if (it.moveToFirst()) it.getInt(0) else 0
+            }
+        } catch (_: Exception) {
             null
-        )
-        return cursor?.use {
-            if (it.moveToFirst()) it.getInt(0) else 0
-        } ?: 0
+        }
+        if (countFromProjection != null) return countFromProjection
+
+        return contentResolver.query(
+            uri,
+            arrayOf(Telephony.Sms._ID),
+            null,
+            null,
+            null,
+        )?.use { it.count } ?: 0
+    }
+
+    private fun normalizeAddressForMatch(raw: String): String {
+        var s = raw.trim().replace(Regex("[\\s\\-().]"), "")
+        if (s.startsWith("+98")) {
+            s = "0" + s.substring(3)
+        } else if (s.startsWith("0098")) {
+            s = "0" + s.substring(4)
+        } else if (s.startsWith("98") && s.length == 12) {
+            s = "0" + s.substring(2)
+        }
+        return s.lowercase()
     }
 
     private fun findRecentSmsId(address: String, body: String, minDate: Long?): Long? {
@@ -486,35 +524,45 @@ class MainActivity : FlutterActivity() {
         )
         val selection = if (minDate != null) "${Telephony.Sms.DATE} >= ?" else null
         val selectionArgs = if (minDate != null) arrayOf(minDate.toString()) else null
-        val sortOrder = "${Telephony.Sms._ID} DESC LIMIT 10"
+        val baseOrder = "${Telephony.Sms._ID} DESC"
 
-        val cursor: Cursor? = contentResolver.query(
-            uri,
-            projection,
-            selection,
-            selectionArgs,
-            sortOrder
-        )
+        val cursor: Cursor? = try {
+            contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                "$baseOrder LIMIT 25",
+            )
+        } catch (_: Exception) {
+            contentResolver.query(
+                uri,
+                projection,
+                selection,
+                selectionArgs,
+                baseOrder,
+            )
+        }
 
-        val targetDigits = address.filter { it.isDigit() }
-        val targetTail = if (targetDigits.length >= 7) targetDigits.takeLast(7) else targetDigits
+        val targetBody = body.replace("\r\n", "\n").trim()
+        val targetAddr = normalizeAddressForMatch(address)
+        var scanned = 0
 
         cursor?.use {
             val idIndex = it.getColumnIndex(Telephony.Sms._ID)
             val addressIndex = it.getColumnIndex(Telephony.Sms.ADDRESS)
             val bodyIndex = it.getColumnIndex(Telephony.Sms.BODY)
 
-            while (it.moveToNext()) {
-                val rowBody = if (bodyIndex != -1) it.getString(bodyIndex) ?: "" else ""
-                if (rowBody != body) continue
+            while (it.moveToNext() && scanned < 50) {
+                scanned++
+                val rowBody = (if (bodyIndex != -1) it.getString(bodyIndex) ?: "" else "")
+                    .replace("\r\n", "\n")
+                    .trim()
+                if (rowBody != targetBody) continue
 
                 val rowAddress = if (addressIndex != -1) it.getString(addressIndex) ?: "" else ""
-                val addressMatches = if (targetTail.isNotEmpty()) {
-                    val rowDigits = rowAddress.filter { ch -> ch.isDigit() }
-                    rowDigits.endsWith(targetTail) || rowAddress.equals(address, ignoreCase = true)
-                } else {
-                    rowAddress.equals(address, ignoreCase = true)
-                }
+                val addressMatches = rowAddress.equals(address, ignoreCase = true) ||
+                    (targetAddr.isNotEmpty() && normalizeAddressForMatch(rowAddress) == targetAddr)
 
                 if (addressMatches && idIndex != -1) {
                     return it.getLong(idIndex)

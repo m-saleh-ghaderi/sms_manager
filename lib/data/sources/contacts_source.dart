@@ -10,26 +10,24 @@ class ContactsSource {
   const ContactsSource();
 
   /// Retrieves all phone numbers from the device contacts in normalized format.
+  ///
+  /// Throws if reading contacts fails so callers (e.g. reclassification and sync)
+  /// can avoid misclassifying existing contacts as unknown or dropping sent threads.
   Future<Set<String>> getNormalizedNumbers() async {
-    try {
-      final contacts = await FlutterContacts.getAll(
-        properties: {ContactProperty.phone},
-      );
+    final contacts = await FlutterContacts.getAll(
+      properties: {ContactProperty.phone},
+    );
 
-      final normalizedSet = <String>{};
-      for (final contact in contacts) {
-        for (final phone in contact.phones) {
-          final normalized = normalizePhone(phone.number);
-          if (normalized.isNotEmpty) {
-            normalizedSet.add(normalized);
-          }
+    final normalizedSet = <String>{};
+    for (final contact in contacts) {
+      for (final phone in contact.phones) {
+        final normalized = normalizePhone(phone.number);
+        if (normalized.isNotEmpty) {
+          normalizedSet.add(normalized);
         }
       }
-      return normalizedSet;
-    } catch (_) {
-      // If contacts cannot be fetched (e.g. permission temporarily unavailable), return empty set
-      return const <String>{};
     }
+    return normalizedSet;
   }
 
   /// Retrieves a map of normalized phone numbers to contact display names.

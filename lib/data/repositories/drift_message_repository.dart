@@ -52,19 +52,30 @@ class DriftMessageRepository implements IMessageRepository {
         };
 
         // Clean up any temporary negative-smsId placeholders replaced by real provider rows.
+        // Exclude synthetic QA/demo ranges (-999999..-700001) and require direction + timestamp
+        // proximity so distinct repeated short texts never delete or steal flags from another row.
         final incomingPositive = chunk.where((m) => m.smsId > 0).toList();
         if (incomingPositive.isNotEmpty) {
           final tempRows = await (_db.select(_db.messages)
-                ..where((t) => t.smsId.isSmallerThanValue(0)))
+                ..where((t) =>
+                    t.smsId.isSmallerThanValue(0) &
+                    (t.smsId.isSmallerThanValue(-999999) |
+                        t.smsId.isBiggerThanValue(-700001))))
               .get();
+          final matchedIncomingIds = <int>{};
           for (final temp in tempRows) {
             final matchIndex = incomingPositive.indexWhere(
               (m) =>
+                  !matchedIncomingIds.contains(m.smsId) &&
                   m.normalizedAddress == temp.normalizedAddress &&
-                  m.body == temp.body,
+                  m.body == temp.body &&
+                  m.isOutgoing == temp.isOutgoing &&
+                  m.date.difference(temp.date).abs() <=
+                      const Duration(minutes: 5),
             );
             if (matchIndex != -1) {
               final incoming = incomingPositive[matchIndex];
+              matchedIncomingIds.add(incoming.smsId);
               existingBySmsId.putIfAbsent(incoming.smsId, () => temp);
               await (_db.delete(_db.messages)
                     ..where((t) => t.smsId.equals(temp.smsId)))
@@ -86,6 +97,29 @@ class DriftMessageRepository implements IMessageRepository {
                 (_) => companion,
                 target: [_db.messages.smsId],
               ),
+            );
+            // Update in-batch snapshot so duplicate smsIds in the same chunk
+            // keep merged flags (isOutgoing/isRead/userOverride/pin/star).
+            existingBySmsId[entity.smsId] = Message(
+              id: existing?.id ?? 0,
+              smsId: merged.smsId,
+              address: merged.address,
+              normalizedAddress: merged.normalizedAddress,
+              body: merged.body,
+              date: merged.date,
+              isRead: merged.isRead,
+              simSlot: merged.simSlot,
+              isOutgoing: merged.isOutgoing,
+              senderType: merged.senderType.name,
+              primaryCategory: merged.primaryCategory,
+              amountRial: merged.amountRial,
+              txType: merged.txType?.name,
+              bankName: merged.bankName,
+              balanceRial: merged.balanceRial,
+              cardTail: merged.cardTail,
+              isStarred: merged.isStarred,
+              isPinned: merged.isPinned,
+              userOverride: merged.userOverride,
             );
           }
         });
@@ -469,7 +503,9 @@ class DriftMessageRepository implements IMessageRepository {
               cardTail: Value(msg.cardTail),
               userOverride: Value(msg.userOverride),
             ),
-            where: (t) => t.smsId.equals(msg.smsId),
+            where: (t) => msg.userOverride
+                ? (t.smsId.equals(msg.smsId) & t.userOverride.equals(true))
+                : (t.smsId.equals(msg.smsId) & t.userOverride.equals(false)),
           );
         }
       });

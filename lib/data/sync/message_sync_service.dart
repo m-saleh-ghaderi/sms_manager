@@ -95,9 +95,12 @@ class MessageSyncService {
 
   static const int _historyChunkSize = 400;
 
-  static final Map<int, Future<void>> _activeUpgrades = {};
-  static final Map<int, Future<int>> _activeHistorySyncs = {};
-  static final Map<int, ValueNotifier<HistorySyncState>> _historyNotifiers = {};
+  static final Expando<Future<void>> _activeUpgrades = Expando<Future<void>>();
+  static final Expando<Future<int>> _activeInboxSyncs = Expando<Future<int>>();
+  static final Expando<Future<int>> _activeHistorySyncs = Expando<Future<int>>();
+  static final Expando<ValueNotifier<HistorySyncState>> _historyNotifiers =
+      Expando<ValueNotifier<HistorySyncState>>();
+  static int _lastTempSmsId = 0;
 
   final SmsSource smsSource;
   final ContactsSource contactsSource;
@@ -115,10 +118,8 @@ class MessageSyncService {
   static ValueNotifier<HistorySyncState> _historyNotifierFor(
     IMessageRepository repository,
   ) {
-    return _historyNotifiers.putIfAbsent(
-      identityHashCode(repository),
-      () => ValueNotifier<HistorySyncState>(const HistorySyncState()),
-    );
+    return _historyNotifiers[repository] ??=
+        ValueNotifier<HistorySyncState>(const HistorySyncState());
   }
 
   /// Loads saved history-completion flags from preferences into [historySyncState].
@@ -153,6 +154,29 @@ class MessageSyncService {
     int batchLimit = 500,
     bool includeHistory = true,
   }) async {
+    final inFlight = _activeInboxSyncs[messageRepository];
+    if (inFlight != null) {
+      return inFlight;
+    }
+
+    final future = _executeSyncInbox(
+      batchLimit: batchLimit,
+      includeHistory: includeHistory,
+    );
+    _activeInboxSyncs[messageRepository] = future;
+    try {
+      return await future;
+    } finally {
+      if (identical(_activeInboxSyncs[messageRepository], future)) {
+        _activeInboxSyncs[messageRepository] = null;
+      }
+    }
+  }
+
+  Future<int> _executeSyncInbox({
+    required int batchLimit,
+    required bool includeHistory,
+  }) async {
     await _runClassifierUpgradeIfNeeded();
     await backfillBankMetadata();
 
@@ -184,7 +208,13 @@ class MessageSyncService {
     var newlySyncedCount = 0;
 
     if (inboxMessages.isNotEmpty || sentMessages.isNotEmpty) {
-      loadedContacts = await contactsSource.getNormalizedNumbers();
+      try {
+        loadedContacts = await contactsSource.getNormalizedNumbers();
+      } catch (_) {
+        // Avoid misclassifying contacts as unknown or dropping sent contact SMS
+        // during a transient ContactsProvider failure.
+        return 0;
+      }
 
       final entities = <MessageEntity>[
         ...inboxMessages.map((sms) => _buildEntity(sms, loadedContacts!)),
@@ -305,21 +335,44 @@ class MessageSyncService {
     int chunkSize = _historyChunkSize,
     Set<String>? cachedContacts,
   }) async {
-    final repoKey = identityHashCode(messageRepository);
-    final inFlight = _activeHistorySyncs[repoKey];
-    if (inFlight != null) {
-      await inFlight;
-      if (!fullHistory) return 0;
-    }
+    while (true) {
+      final inFlight = _activeHistorySyncs[messageRepository];
+      if (inFlight != null) {
+        await inFlight;
+        if (!fullHistory) return 0;
+        continue;
+      }
 
+      // Register the lock synchronously before any await to avoid TOCTOU races.
+      final future = _executeHistoryBackfill(
+        fullHistory: fullHistory,
+        targetScopeInt: fullHistory ? 2 : 1,
+        chunkSize: chunkSize,
+        cachedContacts: cachedContacts,
+      );
+      _activeHistorySyncs[messageRepository] = future;
+      try {
+        return await future;
+      } finally {
+        if (identical(_activeHistorySyncs[messageRepository], future)) {
+          _activeHistorySyncs[messageRepository] = null;
+        }
+      }
+    }
+  }
+
+  Future<int> _executeHistoryBackfill({
+    required bool fullHistory,
+    required int targetScopeInt,
+    required int chunkSize,
+    Set<String>? cachedContacts,
+  }) async {
     if (canReclassifyContacts != null && !(await canReclassifyContacts!())) {
       return 0;
     }
 
     final prefsLoader = preferencesProvider;
     final prefs = prefsLoader != null ? await prefsLoader() : null;
-    final targetScopeInt = fullHistory ? 2 : 1;
-
     if (prefs != null) {
       final alreadyDone = fullHistory
           ? (prefs.getBool(historyFullCompletedPrefsKey) ?? false)
@@ -330,31 +383,6 @@ class MessageSyncService {
       }
     }
 
-    final future = _executeHistoryBackfill(
-      prefs: prefs,
-      fullHistory: fullHistory,
-      targetScopeInt: targetScopeInt,
-      chunkSize: chunkSize,
-      cachedContacts: cachedContacts,
-    );
-
-    _activeHistorySyncs[repoKey] = future;
-    try {
-      return await future;
-    } finally {
-      if (identical(_activeHistorySyncs[repoKey], future)) {
-        _activeHistorySyncs.remove(repoKey);
-      }
-    }
-  }
-
-  Future<int> _executeHistoryBackfill({
-    required SharedPreferences? prefs,
-    required bool fullHistory,
-    required int targetScopeInt,
-    required int chunkSize,
-    Set<String>? cachedContacts,
-  }) async {
     final notifier = _historyNotifierFor(messageRepository);
     final scope = fullHistory ? HistorySyncScope.all : HistorySyncScope.oneYear;
     final minDate = fullHistory ? null : oneYearHistoryCutoff();
@@ -505,44 +533,79 @@ class MessageSyncService {
         transformBatch,
     required void Function(int persistedCount) onChunkPersisted,
   }) async {
-    var cursor = initialCursor;
+    // Always page strictly by `_id DESC` (without SQL `minDate` filter) so an
+    // out-of-order row with `date < minDate` above newer `_id`s is never skipped.
+    var scanCursor = initialCursor;
+    int? highestSkippedOlderId;
 
     while (true) {
       final batch = await reader(
-        beforeSmsId: cursor,
-        minDate: minDate,
+        beforeSmsId: scanCursor,
+        minDate: null,
         limit: chunkSize,
       );
 
       if (batch.isNotEmpty) {
-        final entities = await transformBatch(batch);
-        if (entities.isNotEmpty) {
-          await messageRepository.upsertMessages(entities);
-          onChunkPersisted(entities.length);
+        final inRange = minDate == null
+            ? batch
+            : batch.where((m) => !m.date.isBefore(minDate)).toList();
+        final older = minDate == null
+            ? const <SmsEntity>[]
+            : batch.where((m) => m.date.isBefore(minDate)).toList();
+
+        if (older.isNotEmpty) {
+          final maxOlderInBatch = _maxSmsId(older);
+          if (maxOlderInBatch != null &&
+              (highestSkippedOlderId == null ||
+                  maxOlderInBatch > highestSkippedOlderId)) {
+            highestSkippedOlderId = maxOlderInBatch;
+          }
+        }
+
+        if (inRange.isNotEmpty) {
+          final entities = await transformBatch(inRange);
+          if (entities.isNotEmpty) {
+            await messageRepository.upsertMessages(entities);
+            onChunkPersisted(entities.length);
+          }
         }
 
         final minBatchId = _minSmsId(batch);
-        if (minBatchId == null || (cursor != null && minBatchId >= cursor)) {
-          return (completed: true, reachedBeginningOfTable: minDate == null);
+        if (minBatchId == null ||
+            (scanCursor != null && minBatchId >= scanCursor)) {
+          if (highestSkippedOlderId != null) {
+            await saveCursor(highestSkippedOlderId + 1);
+          }
+          return (
+            completed: true,
+            reachedBeginningOfTable: highestSkippedOlderId == null,
+          );
         }
-        cursor = minBatchId;
-        await saveCursor(cursor);
+
+        scanCursor = minBatchId;
+        // Persist cursor strictly above the highest skipped old SMS so a future
+        // full-history backfill never skips out-of-order rows with older dates.
+        await saveCursor(
+          highestSkippedOlderId != null
+              ? highestSkippedOlderId + 1
+              : scanCursor,
+        );
+
+        if (minDate != null && inRange.isEmpty) {
+          return (
+            completed: true,
+            reachedBeginningOfTable: false,
+          );
+        }
       }
 
       if (batch.length < chunkSize) {
-        if (minDate == null) {
-          return (completed: true, reachedBeginningOfTable: true);
+        if (highestSkippedOlderId != null) {
+          await saveCursor(highestSkippedOlderId + 1);
         }
-        // Check cheaply whether any older SMS exists below the 1-year cutoff
-        // so the "load older than 1 year" button only appears when needed.
-        final olderProbe = await reader(
-          beforeSmsId: cursor,
-          minDate: null,
-          limit: 1,
-        );
         return (
           completed: true,
-          reachedBeginningOfTable: olderProbe.isEmpty,
+          reachedBeginningOfTable: highestSkippedOlderId == null,
         );
       }
 
@@ -574,8 +637,7 @@ class MessageSyncService {
     final prefsLoader = preferencesProvider;
     if (useCase == null || prefsLoader == null) return;
 
-    final repoKey = identityHashCode(messageRepository);
-    final inFlight = _activeUpgrades[repoKey];
+    final inFlight = _activeUpgrades[messageRepository];
     if (inFlight != null) {
       await inFlight;
       return;
@@ -596,14 +658,14 @@ class MessageSyncService {
       await prefs.setInt(classifierVersionPrefsKey, currentClassifierVersion);
     }();
 
-    _activeUpgrades[repoKey] = future;
+    _activeUpgrades[messageRepository] = future;
     try {
       await future;
     } catch (_) {
       // Leave upgrade un-stamped on transient failures so next sync retries cleanly.
     } finally {
-      if (identical(_activeUpgrades[repoKey], future)) {
-        _activeUpgrades.remove(repoKey);
+      if (identical(_activeUpgrades[messageRepository], future)) {
+        _activeUpgrades[messageRepository] = null;
       }
     }
   }
@@ -624,13 +686,15 @@ class MessageSyncService {
   }
 
   /// Populates `bankName`, `balanceRial`, and `cardTail` for existing `'bank'`
-  /// messages stored prior to schema v2.
+  /// messages stored prior to schema v2. Only writes rows whose fields changed
+  /// so manually categorized rows without extractable metadata do not thrash streams.
   Future<int> backfillBankMetadata() async {
     final pending = await messageRepository.getBankMessagesNeedingBackfill();
     if (pending.isEmpty) return 0;
 
-    final updated = pending.map((msg) {
-      final result = classifier.classify(
+    final updated = <MessageEntity>[];
+    for (final msg in pending) {
+      final result = classifier.extractBankMetadata(
         body: msg.body,
         senderAddress: msg.address,
       );
@@ -639,15 +703,30 @@ class MessageSyncService {
             rawBody: msg.body,
             rawAddress: msg.address,
           );
-      return msg.copyWith(
-        amountRial: result.amountRial ?? msg.amountRial,
-        txType: result.txType ?? msg.txType,
-        bankName: resolvedBank,
-        balanceRial: result.balanceRial ?? msg.balanceRial,
-        cardTail: result.cardTail ?? msg.cardTail,
-      );
-    }).toList();
+      final nextAmount = result.amountRial ?? msg.amountRial;
+      final nextTxType = result.txType ?? msg.txType;
+      final nextBalance = result.balanceRial ?? msg.balanceRial;
+      final nextCardTail = result.cardTail ?? msg.cardTail;
 
+      final changed = nextAmount != msg.amountRial ||
+          nextTxType != msg.txType ||
+          resolvedBank != msg.bankName ||
+          nextBalance != msg.balanceRial ||
+          nextCardTail != msg.cardTail;
+      if (!changed) continue;
+
+      updated.add(
+        msg.copyWith(
+          amountRial: nextAmount,
+          txType: nextTxType,
+          bankName: resolvedBank,
+          balanceRial: nextBalance,
+          cardTail: nextCardTail,
+        ),
+      );
+    }
+
+    if (updated.isEmpty) return 0;
     await messageRepository.updateBankMetadataBatch(updated);
     return updated.length;
   }
@@ -690,9 +769,15 @@ class MessageSyncService {
       }
     }
 
-    // Fallback temporary negative ID; cleaned up on the next batch syncInbox().
+    // Fallback temporary negative ID (monotonically decremented to avoid collisions
+    // when two SMS arrive in the same millisecond); reconciled on next syncInbox().
     final millis = payload.date.millisecondsSinceEpoch;
-    return millis > 0 ? -millis : -DateTime.now().millisecondsSinceEpoch;
+    var tempId = millis > 0 ? -millis : -DateTime.now().millisecondsSinceEpoch;
+    if (_lastTempSmsId != 0 && tempId >= _lastTempSmsId) {
+      tempId = _lastTempSmsId - 1;
+    }
+    _lastTempSmsId = tempId;
+    return tempId;
   }
 
   MessageEntity _buildEntity(SmsEntity sms, Set<String> contactNumbers) {

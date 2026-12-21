@@ -230,7 +230,20 @@ class SmsProcessingService : Service() {
                 putExtra(EXTRA_DATE_MILLIS, dateMillis)
                 putExtra(EXTRA_SIM_SLOT, simSlot ?: -1)
             }
-            ContextCompat.startForegroundService(context, intent)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (_: Exception) {
+                // Android 12+ may throw ForegroundServiceStartNotAllowedException or
+                // SecurityException under strict background limits; still forward live SMS.
+                SmsEventBridge.emit(
+                    mapOf(
+                        "address" to address,
+                        "body" to body,
+                        "date" to dateMillis,
+                        "simSlot" to simSlot,
+                    ),
+                )
+            }
         }
     }
 }

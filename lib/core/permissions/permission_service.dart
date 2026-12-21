@@ -35,6 +35,11 @@ class PermissionService implements IPermissionService {
     Permission.contacts,
   ];
 
+  // Optional permission enabling accurate dual-SIM slot mapping via SubscriptionManager.
+  static const List<Permission> _optionalPermissions = [
+    Permission.phone,
+  ];
+
   @override
   Future<bool> hasRequiredPermissions() async {
     for (final permission in _requiredPermissions) {
@@ -48,7 +53,10 @@ class PermissionService implements IPermissionService {
 
   @override
   Future<AppPermissionStatus> requestRequiredPermissions() async {
-    final statuses = await _requiredPermissions.request();
+    final statuses = await [
+      ..._requiredPermissions,
+      ..._optionalPermissions,
+    ].request();
 
     final allGranted = _requiredPermissions.every(
       (permission) => statuses[permission]?.isGranted ?? false,
