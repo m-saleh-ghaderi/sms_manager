@@ -34,8 +34,16 @@ class DiscountExpiryInfo {
 class DiscountExpiryParser {
   const DiscountExpiryParser();
 
+  static const String _persianOrAlnum =
+      r'[\u0621-\u064A\u067E\u0686\u0698\u06AF\u06A9\u06CCa-zA-Z0-9]';
+
   static const String _cues =
-      r'(?:تا|لغایت|اعتبار|معتبر(?:\s*تا)?|انقضا|مهلت|فرصت|فقط)';
+      r'(?<!' +
+      _persianOrAlnum +
+      r')(?:تا|لغایت|اعتبار|معتبر(?:\s*تا)?|انقضا|مهلت|فرصت|فقط)';
+
+  static const String _yearSuffix =
+      r'(?:\s*(?:ماه\s*)?(1[34]\d{2}|\d{2})(?!\d|\s*(?:[%٪]|درصد|هزار|میلیون|تومان|تومن|ریال|ساعت|روز|شب|دقیقه)))?';
 
   static const Map<String, int> _monthNumbers = {
     'فروردین': 1,
@@ -91,20 +99,28 @@ class DiscountExpiryParser {
         _cues +
         r')\s*(?:تاریخ\s*|روز\s*)?)?(?<!\d)(\d{1,2})\s+(' +
         _monthsPattern +
-        r')(?:\s*(?:ماه\s*)?(1[34]\d{2}|\d{2})(?!\d))?',
+        r')(?!' +
+        _persianOrAlnum +
+        r')' +
+        _yearSuffix,
   );
 
   static final RegExp _endOfMonthNameRegex = RegExp(
     _cues +
         r'\s*(?:پایان|اخر)\s*(?:ماه\s*)?(' +
         _monthsPattern +
-        r')(?:\s*(1[34]\d{2}|\d{2})(?!\d))?',
+        r')(?!' +
+        _persianOrAlnum +
+        r')' +
+        _yearSuffix,
   );
 
   static final RegExp _durationPrefixRegex = RegExp(
-    r'(?:تا|فقط|تنها|به\s*مدت|بمدت|مهلت|اعتبار|انقضا|فرصت|معتبر(?:\s*تا)?)\s*(\d{1,3}|' +
+    r'(?:(?<!' +
+        _persianOrAlnum +
+        r')(?:تا|فقط|تنها|به\s*مدت|بمدت|مهلت|اعتبار|انقضا|فرصت|معتبر(?:\s*تا)?))\s*(\d{1,3}|' +
         _wordNumberPattern +
-        r')\s*(ساعت|ساعته|روز|روزه|هفته|ماه)(?:\s*(?:اینده|بعد|دیگر|دیگه|باقی\s*مانده|باقی\s*مونده|مانده|مونده|فرصت|اعتبار|مهلت|کاری))?',
+        r')\s*(ساعت|ساعته|روز|روزه|هفته|ماه)(?!\s*کاری)(?:\s*(?:اینده|بعد|دیگر|دیگه|باقی\s*مانده|باقی\s*مونده|مانده|مونده|فرصت|اعتبار|مهلت))?',
   );
 
   static final RegExp _durationSuffixRegex = RegExp(
@@ -367,8 +383,9 @@ class DiscountExpiryParser {
   static int _expandTwoDigitYear(int yy) => yy >= 90 ? 1300 + yy : 1400 + yy;
 
   static int _inferJalaliYear(int targetMonth, JalaliDate receivedJalali) {
-    // Handle year wraparound (e.g. SMS received in Esfand valid through Farvardin).
-    if (receivedJalali.month - targetMonth >= 6) {
+    // Only roll forward across the Nowruz boundary (Bahman/Esfand -> Farvardin/Ordibehesht)
+    // so expired Spring offers received in autumn are never resurrected by a full year.
+    if (receivedJalali.month >= 11 && targetMonth <= 2) {
       return receivedJalali.year + 1;
     }
     return receivedJalali.year;

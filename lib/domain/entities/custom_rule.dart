@@ -94,28 +94,35 @@ class CustomRule {
     if (rawPattern.isEmpty) return false;
 
     final normalizedPattern = normalizeText(rawPattern);
-    final phonePattern = normalizePhone(normalizeDigits(rawPattern));
+    final phonePattern = normalizePhone(rawPattern);
     final cleanAddr = normalizeText(rawAddress);
-    final cleanNormAddr = normalizeText(normalizedAddress);
+    final cleanPhoneAddr = normalizePhone(rawAddress);
+    final cleanPhoneNormAddr = normalizePhone(normalizedAddress);
+    final effectivePhoneAddr =
+        cleanPhoneNormAddr.isNotEmpty ? cleanPhoneNormAddr : cleanPhoneAddr;
 
-    if (normalizedPattern.isEmpty || (cleanAddr.isEmpty && cleanNormAddr.isEmpty)) {
+    if (normalizedPattern.isEmpty ||
+        phonePattern.isEmpty ||
+        phonePattern == '0' ||
+        (cleanAddr.isEmpty && effectivePhoneAddr.isEmpty)) {
       return false;
     }
 
     // Personal 11-digit Iranian mobile numbers require exact normalized equality
     // so short service prefixes (e.g. "1000") cannot match random phone numbers.
     final mobileRegex = RegExp(r'^09\d{9}$');
-    if (mobileRegex.hasMatch(phonePattern) || mobileRegex.hasMatch(cleanNormAddr)) {
-      return cleanNormAddr == phonePattern || cleanAddr == phonePattern;
+    if (mobileRegex.hasMatch(phonePattern) ||
+        mobileRegex.hasMatch(effectivePhoneAddr)) {
+      return effectivePhoneAddr == phonePattern ||
+          cleanPhoneAddr == phonePattern;
     }
 
-    if (cleanAddr == normalizedPattern ||
-        (phonePattern.isNotEmpty && cleanNormAddr == phonePattern)) {
+    if (cleanAddr == normalizedPattern || effectivePhoneAddr == phonePattern) {
       return true;
     }
 
     return cleanAddr.contains(normalizedPattern) ||
-        (phonePattern.isNotEmpty && cleanNormAddr.contains(phonePattern));
+        effectivePhoneAddr.contains(phonePattern);
   }
 
   bool _matchesAnyKeyword(String body) {
@@ -175,37 +182,45 @@ class CustomRule {
   }
 
   static CustomRule? fromJson(Map<String, dynamic> json) {
-    final id = json['id'] as String?;
-    final target = json['targetCategoryId'] as String?;
-    final modeRaw = json['matchMode'] as String?;
-    if (id == null ||
-        id.isEmpty ||
-        target == null ||
-        !allowedTargetCategories.contains(target)) {
+    final rawId = json['id'];
+    final rawTarget = json['targetCategoryId'];
+    final rawMode = json['matchMode'];
+    if (rawId is! String ||
+        rawId.isEmpty ||
+        rawTarget is! String ||
+        !allowedTargetCategories.contains(rawTarget)) {
       return null;
     }
 
+    final modeRaw = rawMode is String ? rawMode : null;
     final mode = CustomRuleMatchMode.values.firstWhere(
       (m) => m.name == modeRaw,
       orElse: () => CustomRuleMatchMode.senderOnly,
     );
 
-    final rawKeywords = (json['keywords'] as List<dynamic>?)
-            ?.whereType<String>()
+    final rawKeywordsJson = json['keywords'];
+    final rawKeywords = rawKeywordsJson is List<dynamic>
+        ? rawKeywordsJson
+            .whereType<String>()
             .where((k) => k.trim().isNotEmpty)
-            .toList() ??
-        const <String>[];
+            .toList()
+        : const <String>[];
 
-    final createdMs = json['createdAt'] as int?;
+    final rawCreated = json['createdAt'];
+    final createdMs = rawCreated is int ? rawCreated : null;
+    final rawName = json['name'];
+    final rawSender = json['senderPattern'];
+    final rawEnabled = json['isEnabled'];
+    final rawContacts = json['applyToContacts'];
     return CustomRule(
-      id: id,
-      name: json['name'] as String?,
+      id: rawId,
+      name: rawName is String ? rawName : null,
       matchMode: mode,
-      senderPattern: json['senderPattern'] as String?,
+      senderPattern: rawSender is String ? rawSender : null,
       keywords: rawKeywords,
-      targetCategoryId: target,
-      isEnabled: json['isEnabled'] as bool? ?? true,
-      applyToContacts: json['applyToContacts'] as bool? ?? false,
+      targetCategoryId: rawTarget,
+      isEnabled: rawEnabled is bool ? rawEnabled : true,
+      applyToContacts: rawContacts is bool ? rawContacts : false,
       createdAt: createdMs != null
           ? DateTime.fromMillisecondsSinceEpoch(createdMs)
           : DateTime.fromMillisecondsSinceEpoch(0),

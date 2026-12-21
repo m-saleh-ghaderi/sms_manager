@@ -146,7 +146,7 @@ object SmsCategoryHelper {
             if (isContact && !applyToContacts) continue
 
             val target = obj.optString("targetCategoryId", "")
-            if (target.isEmpty()) continue
+            if (!allowedTargetCategories.contains(target)) continue
 
             val mode = obj.optString("matchMode", "senderOnly")
             val senderPattern = obj.optString("senderPattern", "")
@@ -167,13 +167,29 @@ object SmsCategoryHelper {
     }
 
     private fun normalizePhoneForRule(raw: String): String {
-        var s = normalizeDigitsOnly(raw).replace(Regex("[\\s\\-().]"), "")
-        if (s.startsWith("+98")) {
-            s = "0" + s.substring(3)
-        } else if (s.startsWith("0098")) {
-            s = "0" + s.substring(4)
-        } else if (s.startsWith("98") && s.length == 12) {
-            s = "0" + s.substring(2)
+        var s = normalizeDigitsOnly(raw).replace(Regex("[\\s\\-().\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]"), "")
+        if (s.isEmpty() || s == "+98" || s == "0098") return ""
+        when {
+            s.startsWith("+98") -> {
+                val rest = s.substring(3)
+                s = when {
+                    rest.startsWith("09") && rest.length == 11 -> rest
+                    rest.startsWith("9") && rest.length == 10 -> "0$rest"
+                    rest.isNotEmpty() -> rest
+                    else -> return ""
+                }
+            }
+            s.startsWith("0098") -> {
+                val rest = s.substring(4)
+                s = when {
+                    rest.startsWith("09") && rest.length == 11 -> rest
+                    rest.startsWith("9") && rest.length == 10 -> "0$rest"
+                    rest.isNotEmpty() -> rest
+                    else -> return ""
+                }
+            }
+            s.startsWith("98") && s.length == 12 && s[2] == '9' -> s = "0" + s.substring(2)
+            s.length == 10 && Regex("^9\\d{9}$").matches(s) -> s = "0$s"
         }
         return s
     }
@@ -196,12 +212,16 @@ object SmsCategoryHelper {
             when (ch) {
                 'ي', 'ى', 'ئ' -> sb.append('ی')
                 'ك' -> sb.append('ک')
+                'ؤ' -> sb.append('و')
                 'ة', 'ۀ' -> sb.append('ه')
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
                 '\u066C' -> sb.append(',')
-                '\u0654', '\u200C', '\u200F', '\u200E' -> Unit
+                '\u066B' -> sb.append('.')
+                in '\u064B'..'\u065F', '\u0640', '\u0670',
+                '\u200B', '\u200C', '\u200E', '\u200F', '\uFEFF',
+                in '\u202A'..'\u202E', in '\u2066'..'\u2069' -> Unit
                 else -> sb.append(ch.lowercaseChar())
             }
         }
@@ -217,7 +237,9 @@ object SmsCategoryHelper {
         val cleanAddr = normalizeForRule(rawAddress)
         val cleanPhoneAddr = normalizePhoneForRule(rawAddress)
 
-        if (normalizedPattern.isEmpty() || (cleanAddr.isEmpty() && cleanPhoneAddr.isEmpty())) {
+        if (normalizedPattern.isEmpty() || phonePattern.isEmpty() || phonePattern == "0" ||
+            (cleanAddr.isEmpty() && cleanPhoneAddr.isEmpty())
+        ) {
             return false
         }
 
@@ -296,13 +318,17 @@ object SmsCategoryHelper {
             when (ch) {
                 'ي', 'ى', 'ئ' -> sb.append('ی')
                 'ك' -> sb.append('ک')
+                'ؤ' -> sb.append('و')
                 'ة', 'ۀ' -> sb.append('ه')
                 'آ', 'أ', 'إ', 'ٱ' -> sb.append('ا')
                 in '۰'..'۹' -> sb.append(('0'.code + (ch.code - '۰'.code)).toChar())
                 in '٠'..'٩' -> sb.append(('0'.code + (ch.code - '٠'.code)).toChar())
                 '\u066C' -> sb.append(',')
-                '\u0654' -> Unit
-                '\u200C', '\u200F', '\u200E' -> sb.append(' ')
+                '\u066B' -> sb.append('.')
+                in '\u064B'..'\u065F', '\u0640', '\u0670',
+                '\u200B', '\u200E', '\u200F', '\uFEFF',
+                in '\u202A'..'\u202E', in '\u2066'..'\u2069' -> Unit
+                '\u200C' -> sb.append(' ')
                 else -> sb.append(ch.lowercaseChar())
             }
         }
@@ -484,8 +510,14 @@ object SmsCategoryHelper {
     private val cardTailRegex = Regex("\\*{1,4}\\d{4}(?![\\d#])")
     private val promoOptOutRegex = Regex("لغو\\s*[:=]?\\s*11")
     private val carrierPackageRegex = Regex("بسته\\s+(?:\\S+\\s+){0,3}(?:اینترنت|مکالمه)")
+    private val allowedTargetCategories = setOf(
+        "contacts", "unknown", "bank", "otp", "promo", "discount",
+        "order", "bill", "travel", "government", "operator", "suspicious",
+    )
+
     private val cardKeywordRegex = Regex(
-        "(?:\\b\\d{4}[-\\s*]{1,4}(?:\\*{4}|x{4})[-\\s*]{1,4}(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})(?!\\d|\\s*(?:ریال|ريال|تومان|تومن)))",
+        "(?:\\b\\d{4,6}[-\\s*]*(?:\\*{2,6}|x{2,6})(?:[-\\s*]*(?:\\*{2,6}|x{2,6}))?[-\\s*]*(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})(?!\\d|[-\\s*]*[*x]{2,}|\\s*(?:ریال|ريال|تومان|تومن)))",
+        RegexOption.IGNORE_CASE,
     )
     private val amountRegex = Regex(
         "(?:مبلغ|مقدار|مبلغ:?)?\\s*([+-]?)\\s*([0-9][0-9,.]*(?:/\\d{3})*)\\s*([+-]?)\\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?)",
@@ -512,7 +544,7 @@ object SmsCategoryHelper {
         RegexOption.IGNORE_CASE,
     )
     private val suspiciousLinkRegex = Regex(
-        "https?://(?:bit\\.ly|goo\\.gl|t\\.co|is\\.gd|rb\\.gy|tinyurl|v\\.gd|ow\\.ly)/\\S+",
+        "https?://(?:bit\\.ly|goo\\.gl|t\\.co|is\\.gd|rb\\.gy|tinyurl\\.com|v\\.gd|ow\\.ly)/\\S+",
         RegexOption.IGNORE_CASE,
     )
 
@@ -582,7 +614,7 @@ object SmsCategoryHelper {
 
     private val bankSenderWordTokens = listOf(
         "blu", "bmi", "melli", "bsi", "bpi", "pec", "shahr", "dey",
-        "mehr", "sina", "sanat", "bim", "ansar", "hekmat", "بانک",
+        "mehr", "sina", "sanat", "bim", "ansar", "hekmat",
     )
 
     private val bankNamePhrases = listOf(
@@ -591,6 +623,7 @@ object SmsCategoryHelper {
         "بانک تجارت", "بانک سپه", "بانک مسکن", "بانک کشاورزی",
         "بانک رفاه", "بانک پاسارگاد", "بانک پارسیان", "اقتصاد نوین",
         "بانک اقتصاد", "بانک شهر", "بانک اینده", "بانک دی",
+        "بانک سامان",
         "بانک سرمایه", "بانک انصار", "بانک ایران زمین", "ایران زمین",
         "بانک کارافرین", "بانک سینا", "بانک حکمت", "بانک رسالت",
         "قرض الحسنه رسالت", "بانک مهر ایران", "قرض الحسنه مهر", "بانک مهر",

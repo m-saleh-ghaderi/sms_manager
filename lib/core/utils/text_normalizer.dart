@@ -18,6 +18,9 @@ String normalizeDigits(String input) {
     } else if (rune == 0x066C) {
       // Arabic thousands separator ٬ → ASCII comma
       buffer.write(',');
+    } else if (rune == 0x066B) {
+      // Arabic decimal separator ٫ → ASCII dot
+      buffer.write('.');
     } else {
       buffer.writeCharCode(rune);
     }
@@ -25,38 +28,43 @@ String normalizeDigits(String input) {
   return buffer.toString();
 }
 
-/// Normalizes Arabic ي and ك (plus ezafe ۀ/ٔ) to standard Persian characters.
+final RegExp _diacriticsAndTatweelRegex = RegExp(r'[\u0640\u064B-\u065F\u0670]');
+final RegExp _invisibleBidiRegex =
+    RegExp(r'[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]');
+
+/// Normalizes Arabic letters (ي/ى/ئ/ك/ؤ/ة/ۀ/آ/أ/إ/ٱ) and removes tatweel/diacritics.
 String unifyArabicPersian(String input) {
   return input
       .replaceAll('ي', 'ی')
+      .replaceAll('ى', 'ی')
+      .replaceAll('ئ', 'ی')
       .replaceAll('ك', 'ک')
       .replaceAll('ة', 'ه')
       .replaceAll('ۀ', 'ه')
-      .replaceAll('\u0654', '')
       .replaceAll('ؤ', 'و')
       .replaceAll('إ', 'ا')
       .replaceAll('أ', 'ا')
       .replaceAll('آ', 'ا')
-      .replaceAll('ٱ', 'ا');
+      .replaceAll('ٱ', 'ا')
+      .replaceAll(_diacriticsAndTatweelRegex, '');
 }
 
 /// Full text normalization pipeline for SMS classification.
 ///
 /// 1. Persian/Arabic digit → ASCII digit
-/// 2. Arabic letter unification (ي→ی, ك→ک, etc.)
-/// 3. ZWNJ (‌) handling ([zwnjAsSpace] converts to `' '` for multi-word
+/// 2. Arabic letter unification (ي/ى/ئ→ی, ك→ک, ؤ→و, etc.)
+/// 3. Strip invisible bidi/zero-width marks (never turned into spaces)
+/// 4. ZWNJ (‌) handling ([zwnjAsSpace] converts to `' '` for multi-word
 ///    phrases like `کارت‌به‌کارت`, while default strips ZWNJ so joined tokens
 ///    like `پی‌گیری` match `پیگیری`)
-/// 4. Lowercase for Latin characters
-/// 5. Whitespace collapsing
+/// 5. Lowercase for Latin characters and whitespace collapsing
 String normalizeText(String raw, {bool zwnjAsSpace = false}) {
   var text = normalizeDigits(raw);
   text = unifyArabicPersian(text);
-  // Handle Zero-Width Non-Joiner (U+200C) & directional marks
-  text = text.replaceAll(
-    RegExp(r'[\u200C\u200E\u200F]'),
-    zwnjAsSpace ? ' ' : '',
-  );
+  // Strip invisible bidi/zero-width marks so numbers like `500\u200E,000` stay intact.
+  text = text.replaceAll(_invisibleBidiRegex, '');
+  // Handle Zero-Width Non-Joiner (U+200C)
+  text = text.replaceAll('\u200C', zwnjAsSpace ? ' ' : '');
   text = text.toLowerCase();
   // Collapse multiple whitespace
   text = text.replaceAll(RegExp(r'\s+'), ' ').trim();

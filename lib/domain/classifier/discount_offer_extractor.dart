@@ -148,10 +148,16 @@ class DiscountOfferExtractor {
       bodyPhrases: ['بیمیتو'],
     ),
     _BrandSpec(
+      canonicalName: 'بیمه‌بازار',
+      topic: DiscountTopic.insurance,
+      senderTokens: ['bimebazar', 'bimehbazar'],
+      bodyPhrases: ['بیمهبازار', 'بیمه بازار'],
+    ),
+    _BrandSpec(
       canonicalName: 'بیمه‌دات‌کام',
       topic: DiscountTopic.insurance,
-      senderTokens: ['bimeh'],
-      bodyPhrases: ['بیمهداتکام', 'بیمه دات کام', 'بیمهبازار', 'بیمه بازار'],
+      senderTokens: ['bimeh.com', 'bimehcom'],
+      bodyPhrases: ['بیمهداتکام', 'بیمه دات کام', 'bimeh.com'],
     ),
     _BrandSpec(
       canonicalName: 'دیجی‌پی',
@@ -193,7 +199,8 @@ class DiscountOfferExtractor {
       canonicalName: 'باسلام',
       topic: DiscountTopic.shopping,
       senderTokens: ['basalam'],
-      bodyPhrases: ['باسلام', 'با سلام'],
+      bodyPhrases: ['باسلام'],
+      wordBoundOnly: true,
     ),
     _BrandSpec(
       canonicalName: 'خانومی',
@@ -295,9 +302,28 @@ class DiscountOfferExtractor {
   ];
 
   static final RegExp _promoCodeRegex = RegExp(
-    r'(?:کد\s*(?:تخفیف|هدیه|کوپن|خرید)?|کوپن|بن\s*تخفیف|voucher|coupon|code)\s*(?:[:=\-–—]\s*|\s+)([A-Za-z0-9][A-Za-z0-9_-]{2,24})',
+    r'(?:کد\s*(?:تخفیف|هدیه|کوپن|خرید)?(?:\s+(?:شما|اختصاصی|ویژه))?|کوپن|بن\s*تخفیف|\b(?:voucher|coupon)(?:\s+code)?|\bcode)\s*(?:[:=\-–—]\s*|\s+)([A-Za-z0-9][A-Za-z0-9_-]{2,24})(?![A-Za-z0-9_-]|\.[A-Za-z0-9_-]+)',
     caseSensitive: false,
   );
+
+  static const Set<String> _promoCodeStopwords = {
+    'http',
+    'https',
+    'www',
+    '11',
+    'code',
+    'voucher',
+    'coupon',
+    'for',
+    'with',
+    'below',
+    'today',
+    'expires',
+    'off',
+    'your',
+    'the',
+    'and',
+  };
 
   static final RegExp _percentValueRegex = RegExp(
     r'(?:(\d{1,3})\s*[%٪]|[%٪]\s*(\d{1,3})|(?:تخفیف|off)\s*[:=]?\s*(\d{1,3})\s*[%٪]|(\d{1,3})\s*درصد(?:\s*تخفیف)?)',
@@ -309,7 +335,7 @@ class DiscountOfferExtractor {
   );
 
   static final RegExp _urlRegex = RegExp(
-    r'(?:https?://[^\s<>"]+|(?<![@\w])(?:[a-z0-9-]+\.)+(?:ir|com|co|st|me|io|app|org|net|link)/[^\s<>"]*)',
+    r'(?:https?://[^\s<>"]+|(?<![@\w])(?:[a-z0-9-]+\.)+(?:ir|com|co|st|me|io|app|org|net|link|eu|ly|shop|store|ai|xyz)/[^\s<>"]*)',
     caseSensitive: false,
   );
 
@@ -441,10 +467,11 @@ class DiscountOfferExtractor {
   }
 
   String? _extractPromoCode(String rawBody) {
-    // Normalize digits & ZWNJ without altering ASCII case of codes like NT9K.
+    // Normalize digits, ZWNJ & strip invisible bidi marks without altering ASCII case.
     final ascii = toEnglishDigits(rawBody)
         .replaceAll('ي', 'ی')
         .replaceAll('ك', 'ک')
+        .replaceAll(RegExp(r'[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069\uFEFF]'), '')
         .replaceAll('\u200C', ' ');
 
     for (final match in _promoCodeRegex.allMatches(ascii)) {
@@ -453,11 +480,13 @@ class DiscountOfferExtractor {
           .trim();
       if (token.isEmpty) continue;
       final lower = token.toLowerCase();
-      if (lower == 'http' || lower == 'https' || lower == '11') continue;
-      // Reject purely short digits like '11' unless length >= 4.
-      if (RegExp(r'^\d+$').hasMatch(token) && token.length < 4) continue;
-      // Must contain at least one alphanumeric Latin character so Persian prose
-      // words stripped before whitespace never sneak in.
+      if (_promoCodeStopwords.contains(lower)) continue;
+      // Reject purely short digits like '11' or standalone Jalali years (1390..1499).
+      if (RegExp(r'^\d+$').hasMatch(token)) {
+        if (token.length < 4) continue;
+        final numeric = int.tryParse(token);
+        if (numeric != null && numeric >= 1390 && numeric <= 1499) continue;
+      }
       if (!RegExp(r'[A-Za-z0-9]{2,}').hasMatch(token)) continue;
       return token;
     }
@@ -500,13 +529,16 @@ class DiscountOfferExtractor {
     final normalizedPrefixCheck = toEnglishDigits(rawBody);
     for (final match in _urlRegex.allMatches(rawBody)) {
       var url = match.group(0) ?? '';
-      url = url.replaceAll(RegExp(r'[\.,،;!؟\)]+$'), '').trim();
+      url = url
+          .replaceAll(RegExp(r'[\.,،;؛!؟\)\]}>:\u200E\u200F«»]+$'), '')
+          .trim();
       if (url.isEmpty) continue;
 
-      final lookbackStart = match.start >= 16 ? match.start - 16 : 0;
+      final lookbackStart = match.start >= 20 ? match.start - 20 : 0;
       final prefix = normalizedPrefixCheck.substring(lookbackStart, match.start);
-      // Skip carrier/marketing opt-out short links like "لغو 11l.eu/1".
-      if (prefix.contains('لغو') || RegExp(r'11$').hasMatch(prefix.trim())) {
+      // Skip carrier/marketing opt-out short links like "لغو 11l.eu/1" without
+      // dropping normal URLs near "ساعت 11" or "لغو رایگان سفارش".
+      if (RegExp(r'لغو\s*(?:ارسال\s*)?(?:[:=]?\s*11)?\s*$').hasMatch(prefix)) {
         continue;
       }
 
@@ -514,7 +546,14 @@ class DiscountOfferExtractor {
           !url.toLowerCase().startsWith('https://')) {
         url = 'https://$url';
       }
-      return url;
+      final uri = Uri.tryParse(url);
+      if (uri == null ||
+          (uri.scheme != 'http' && uri.scheme != 'https') ||
+          uri.host.isEmpty ||
+          uri.userInfo.isNotEmpty) {
+        continue;
+      }
+      return uri.toString();
     }
     return null;
   }

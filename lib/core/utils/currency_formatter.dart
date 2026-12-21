@@ -36,7 +36,8 @@ abstract final class CurrencyFormatter {
     final value = convertFromRial(amountRial.abs(), unit);
     final rawNumber = _decimalFormat.format(value);
     final formatted = localizeDigits(rawNumber, isPersian: isPersian);
-    final sign = amountRial < 0 ? '-' : '';
+    // Avoid emitting "-0 تومان" for -9..-1 Rial after integer truncation.
+    final sign = (amountRial < 0 && value > 0) ? '-' : '';
     if (!includeUnit) return '$sign$formatted';
     return '$sign$formatted ${unitLabel(unit, isPersian: isPersian)}';
   }
@@ -48,25 +49,38 @@ abstract final class CurrencyFormatter {
     bool isPersian = true,
   }) {
     final value = convertFromRial(amountRial.abs(), unit);
+    final sign = (amountRial < 0 && value > 0) ? '-' : '';
     final String raw;
     if (value == 0) {
       raw = '0';
     } else if (value >= 1000000000) {
-      final b = (value / 1000000000).toStringAsFixed(1);
+      final b = (value / 1000000000)
+          .toStringAsFixed(1)
+          .replaceAll(RegExp(r'\.0$'), '');
       raw = isPersian ? '$b م.د' : '${b}B';
     } else if (value >= 1000000) {
       final millions = value / 1000000;
-      final text = (millions >= 10
-              ? millions.toStringAsFixed(0)
-              : millions.toStringAsFixed(1))
-          .replaceAll(RegExp(r'\.0$'), '');
-      raw = isPersian ? '$text م' : '${text}M';
+      final rounded = millions >= 10 ? millions.roundToDouble() : double.parse(millions.toStringAsFixed(1));
+      if (rounded >= 1000) {
+        final b = (rounded / 1000).toStringAsFixed(1).replaceAll(RegExp(r'\.0$'), '');
+        raw = isPersian ? '$b م.د' : '${b}B';
+      } else {
+        final text = (millions >= 10
+                ? millions.toStringAsFixed(0)
+                : millions.toStringAsFixed(1))
+            .replaceAll(RegExp(r'\.0$'), '');
+        raw = isPersian ? '$text م' : '${text}M';
+      }
     } else if (value >= 1000) {
       final k = (value / 1000).round();
-      raw = isPersian ? '$k ه' : '${k}K';
+      if (k >= 1000) {
+        raw = isPersian ? '1 م' : '1M';
+      } else {
+        raw = isPersian ? '$k ه' : '${k}K';
+      }
     } else {
       raw = '$value';
     }
-    return localizeDigits(raw, isPersian: isPersian);
+    return localizeDigits('$sign$raw', isPersian: isPersian);
   }
 }

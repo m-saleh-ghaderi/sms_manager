@@ -105,13 +105,13 @@ class MessageClassifier {
     }
 
     // ── 1. OTP / Verification Code (highest priority) ──
-    if (_matchesOtp(text)) {
+    if (_matchesOtp(text, spacedText)) {
       return const ClassificationResult(categoryId: 'otp');
     }
 
     // ── 1.5. Strong Phishing / Scam Signals ──
     // Catch phishing attempts even if they impersonate banks, government, or short codes.
-    if (_hasStrongPhishingSignal(text)) {
+    if (_hasStrongPhishingSignal(text, spacedText)) {
       return const ClassificationResult(categoryId: 'suspicious');
     }
 
@@ -148,7 +148,7 @@ class MessageClassifier {
     }
 
     // ── 7. Travel / Booking ──
-    if (_matchesTravel(text, addr)) {
+    if (_matchesTravel(text, spacedText, addr)) {
       return const ClassificationResult(categoryId: 'travel');
     }
 
@@ -158,7 +158,7 @@ class MessageClassifier {
     }
 
     // ── 9. Suspicious / Phishing ──
-    if (_matchesSuspicious(text)) {
+    if (_matchesSuspicious(text, spacedText)) {
       return const ClassificationResult(categoryId: 'suspicious');
     }
 
@@ -213,11 +213,11 @@ class MessageClassifier {
     caseSensitive: false,
   );
 
-  bool _matchesOtp(String text) {
-    for (final phrase in _otpPhrases) {
-      if (text.contains(phrase)) return true;
-    }
-    return _otpRegex.hasMatch(text);
+  bool _matchesOtp(String text, [String? spacedText]) {
+    final spaced = spacedText ?? text;
+    return _hasAnyPhrase(text, spaced, _otpPhrases) ||
+        _otpRegex.hasMatch(text) ||
+        _otpRegex.hasMatch(spaced);
   }
 
   // ─────────────────────────── BANK ───────────────────────────
@@ -334,9 +334,16 @@ class MessageClassifier {
   /// Regex matching card numbers like *1234, **1234, ***1234, ****1234
   static final _cardStarRegex = RegExp(r'\*{1,4}(\d{4})(?![\d#])');
 
+  /// Regex matching masked 16-digit PANs like `6037-****-****-4532` or `603799******4532`.
+  static final _maskedPanRegex = RegExp(
+    r'\b\d{4,6}[-\s*]*(?:\*{2,6}|x{2,6})(?:[-\s*]*(?:\*{2,6}|x{2,6}))?[-\s*]*(\d{4})\b',
+    caseSensitive: false,
+  );
+
   /// Regex matching masked 16-digit PAN like `6037-****-****-4532` or `کارت 4532`
   static final _cardKeywordRegex = RegExp(
-    r'(?:\b\d{4}[-\s*]{1,4}(?:\*{4}|x{4})[-\s*]{1,4}(\d{4})\b|(?:کارت|حساب)\s*[:=]?\s*\*?(\d{4})(?!\d|\s*(?:ریال|ريال|تومان|تومن)))',
+    r'(?:\b\d{4,6}[-\s*]*(?:\*{2,6}|x{2,6})(?:[-\s*]*(?:\*{2,6}|x{2,6}))?[-\s*]*(\d{4})\b|(?:کارت|حساب)\s*[:=]?\s*\*?(\d{4})(?!\d|[-\s*]*[\*x]{2,}|\s*(?:ریال|ريال|تومان|تومن)))',
+    caseSensitive: false,
   );
 
   /// Regex for Rial/Toman amounts like "1,500,000 ریال", "1/500/000 ریال",
@@ -814,10 +821,8 @@ class MessageClassifier {
     'safar724', 'mrbilit',
   ];
 
-  bool _matchesTravel(String text, String addr) {
-    for (final phrase in _travelPhrases) {
-      if (text.contains(phrase)) return true;
-    }
+  bool _matchesTravel(String text, String spacedText, String addr) {
+    if (_hasAnyPhrase(text, spacedText, _travelPhrases)) return true;
     for (final sender in _travelSenders) {
       if (addr.contains(sender)) return true;
     }
@@ -900,28 +905,26 @@ class MessageClassifier {
 
   /// Short links often used for phishing
   static final _suspiciousLinkRegex = RegExp(
-    r'https?://(?:bit\.ly|goo\.gl|t\.co|is\.gd|rb\.gy|tinyurl|v\.gd|ow\.ly)/\S+',
+    r'https?://(?:bit\.ly|goo\.gl|t\.co|is\.gd|rb\.gy|tinyurl\.com|v\.gd|ow\.ly)/\S+',
     caseSensitive: false,
   );
 
-  bool _hasStrongPhishingSignal(String text) {
-    for (final phrase in _strongPhishingPhrases) {
-      if (text.contains(phrase)) return true;
-    }
-    if (_suspiciousLinkRegex.hasMatch(text)) {
+  bool _hasStrongPhishingSignal(String text, [String? spacedText]) {
+    final spaced = spacedText ?? text;
+    if (_hasAnyPhrase(text, spaced, _strongPhishingPhrases)) return true;
+    if (_suspiciousLinkRegex.hasMatch(text) ||
+        _suspiciousLinkRegex.hasMatch(spaced)) {
       const urgency = ['فوری', 'urgent', 'اکنون', 'سریع', 'همین الان', 'مسدود', 'ابلاغیه'];
-      for (final word in urgency) {
-        if (text.contains(word)) return true;
-      }
+      return _hasAnyPhrase(text, spaced, urgency);
     }
     return false;
   }
 
-  bool _matchesSuspicious(String text) {
-    for (final phrase in _suspiciousPhrases) {
-      if (text.contains(phrase)) return true;
-    }
-    return _suspiciousLinkRegex.hasMatch(text);
+  bool _matchesSuspicious(String text, [String? spacedText]) {
+    final spaced = spacedText ?? text;
+    if (_hasAnyPhrase(text, spaced, _suspiciousPhrases)) return true;
+    return _suspiciousLinkRegex.hasMatch(text) ||
+        _suspiciousLinkRegex.hasMatch(spaced);
   }
 
   // ─────────────────────── PROMO ─────────────────────────────
@@ -1118,6 +1121,10 @@ class MessageClassifier {
 
   String? _parseCardTail(String text) {
     final cardSafe = _stripUssdCodes(text);
+    // Match full masked PANs first so "کارت 6037-****-****-4532" extracts 4532, not 6037.
+    final maskedPanMatch = _maskedPanRegex.firstMatch(cardSafe);
+    if (maskedPanMatch != null) return maskedPanMatch.group(1);
+
     final starMatch = _cardStarRegex.firstMatch(cardSafe);
     if (starMatch != null) return starMatch.group(1);
 

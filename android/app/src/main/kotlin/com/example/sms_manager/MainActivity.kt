@@ -128,12 +128,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "dialNumber" -> {
-                    val phone = call.argument<String>("phone")?.trim().orEmpty()
-                    if (phone.isEmpty()) {
+                    val rawPhone = call.argument<String>("phone")?.trim().orEmpty()
+                    val sanitizedPhone = rawPhone.filter { it in '0'..'9' || it == '+' || it == '*' || it == '#' }
+                    if (sanitizedPhone.isEmpty()) {
                         result.success(false)
                     } else {
                         try {
-                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))
+                            // Use Uri.fromParts so USSD `#` characters (e.g. `*141#`) are encoded, not truncated.
+                            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", sanitizedPhone, null))
                             startActivity(dialIntent)
                             result.success(true)
                         } catch (e: Exception) {
@@ -143,20 +145,24 @@ class MainActivity : FlutterActivity() {
                 }
                 "openUrl" -> {
                     val rawUrl = call.argument<String>("url")?.trim().orEmpty()
-                    val normalizedUrl = if (rawUrl.startsWith("http://", ignoreCase = true) ||
-                        rawUrl.startsWith("https://", ignoreCase = true)
-                    ) {
-                        rawUrl
-                    } else if (rawUrl.isNotEmpty()) {
-                        "https://$rawUrl"
-                    } else {
-                        ""
+                    val lower = rawUrl.lowercase()
+                    val hasHttpScheme = lower.startsWith("http://") || lower.startsWith("https://")
+                    val hasOtherScheme = !hasHttpScheme && Regex("^[a-z][a-z0-9+.\\-]*:").containsMatchIn(lower)
+                    val normalizedUrl = when {
+                        rawUrl.isEmpty() || hasOtherScheme -> ""
+                        hasHttpScheme -> rawUrl
+                        else -> "https://$rawUrl"
                     }
-                    if (normalizedUrl.isEmpty()) {
+                    val parsed = if (normalizedUrl.isNotEmpty()) Uri.parse(normalizedUrl) else null
+                    val validHost = parsed?.host?.isNotBlank() == true
+                    val validScheme = parsed?.scheme.equals("http", ignoreCase = true) ||
+                        parsed?.scheme.equals("https", ignoreCase = true)
+                    val hasUserInfo = parsed?.userInfo?.isNotEmpty() == true
+                    if (parsed == null || !validScheme || !validHost || hasUserInfo) {
                         result.success(false)
                     } else {
                         try {
-                            val viewIntent = Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)).apply {
+                            val viewIntent = Intent(Intent.ACTION_VIEW, parsed).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }
                             startActivity(viewIntent)
