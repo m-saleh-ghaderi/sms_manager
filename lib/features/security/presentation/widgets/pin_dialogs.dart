@@ -38,8 +38,8 @@ Future<bool> verifySecurityForSettingsChange({
   }
 
   if (!allowPinSetupIfMissing) {
-    // Edge fallback: device screen lock was removed externally and no PIN exists.
-    return true;
+    // Fail closed if device screen lock was removed and no backup PIN exists.
+    return false;
   }
 
   final newPin = await showSetupPinSheet(

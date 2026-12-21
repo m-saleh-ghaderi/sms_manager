@@ -135,8 +135,14 @@ abstract final class AppRouter {
           path: inboxPath,
           builder: (context, state) {
             final sim = state.uri.queryParameters['sim'];
-            return RawInboxPage(
-              initialSimFilter: sim != null ? int.tryParse(sim) : null,
+            return BiometricFinancialGate(
+              lockController: activeLock,
+              showAppBarBack: true,
+              title: context.l10n.rawInboxTitle,
+              autoPrompt: autoPromptLock,
+              child: RawInboxPage(
+                initialSimFilter: sim != null ? int.tryParse(sim) : null,
+              ),
             );
           },
         ),

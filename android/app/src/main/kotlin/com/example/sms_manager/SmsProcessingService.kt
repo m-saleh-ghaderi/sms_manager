@@ -154,6 +154,15 @@ class SmsProcessingService : Service() {
             normalizedPreview
         }
 
+        val publicPlaceholder = NotificationCompat.Builder(this, CHANNEL_NEW_SMS)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(if (isEn) "New Message" else "پیامک جدید")
+            .setContentText(if (isEn) "Content hidden on lock screen" else "محتوا در صفحه قفل مخفی است")
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .build()
+
         val notifId = notificationCounter.incrementAndGet()
         val builder = NotificationCompat.Builder(this, CHANNEL_NEW_SMS)
             .setSmallIcon(R.drawable.ic_notification)
@@ -162,6 +171,8 @@ class SmsProcessingService : Service() {
             .setStyle(NotificationCompat.BigTextStyle().bigText(normalizedPreview))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicPlaceholder)
             .setContentIntent(contentIntent)
             .setAutoCancel(true)
             .setGroup(GROUP_KEY_SMS)
@@ -181,6 +192,8 @@ class SmsProcessingService : Service() {
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(if (isEn) "New Messages" else "پیامک‌های جدید")
             .setContentText(if (isEn) "Smart SMS categories" else "پیامک‌های دسته‌بندی‌شده")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicPlaceholder)
             .setGroup(GROUP_KEY_SMS)
             .setGroupSummary(true)
             .setAutoCancel(true)

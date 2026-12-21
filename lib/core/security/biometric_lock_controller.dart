@@ -53,6 +53,7 @@ class BiometricLockController extends ChangeNotifier {
   String? _pinSalt;
   String? _pinHash;
   bool _sessionUnlocked = false;
+  bool _loadFailed = false;
 
   bool get isEnabled => _isEnabled;
   BiometricLockScope get scope => _scope;
@@ -62,6 +63,7 @@ class BiometricLockController extends ChangeNotifier {
       _pinHash != null &&
       _pinHash!.isNotEmpty;
   bool get isSessionUnlocked => _sessionUnlocked;
+  bool get isLoadFailed => _loadFailed;
 
   /// `true` when Full-App lock is active and not yet unlocked this session.
   bool get isAppLocked =>
@@ -82,15 +84,23 @@ class BiometricLockController extends ChangeNotifier {
       final salt = prefs.getString(pinSaltKey);
       final hash = prefs.getString(pinHashKey);
 
-      final changed =
-          enabled != _isEnabled || scope != _scope || salt != _pinSalt || hash != _pinHash;
+      final changed = enabled != _isEnabled ||
+          scope != _scope ||
+          salt != _pinSalt ||
+          hash != _pinHash ||
+          _loadFailed;
       _isEnabled = enabled;
       _scope = scope;
       _pinSalt = salt;
       _pinHash = hash;
+      _loadFailed = false;
       if (changed) notifyListeners();
     } catch (_) {
-      // Safe fallback to disabled defaults.
+      // Preserve prior in-memory lock state rather than failing open.
+      if (!_loadFailed) {
+        _loadFailed = true;
+        notifyListeners();
+      }
     }
   }
 

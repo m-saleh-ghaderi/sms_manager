@@ -894,6 +894,10 @@ class AppLocalizations {
         'احراز هویت سیستم در دسترس نیست؛ لطفاً از پین ۴ رقمی استفاده کنید.',
         'Device authentication is unavailable; use your 4-digit PIN.',
       );
+  String get biometricUnavailableNoPinNotice => _pick(
+        'قفل صفحه‌نمایش گوشی و پین جایگزین فعال نیستند. برای باز کردن قفل، قفل گوشی را در تنظیمات اندروید فعال کرده و دوباره تلاش کنید.',
+        'No device screen lock or backup PIN is available. Re-enable a screen lock in Android Settings and tap Retry.',
+      );
   String get biometricEnabledNotice =>
       _pick('قفل امنیتی با موفقیت فعال شد', 'Security lock enabled');
   String get biometricDisabledNotice =>

@@ -351,7 +351,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                     ],
                     if (!_deviceAuthAvailable && !_controller.hasFallbackPin) ...[
                       Text(
-                        l10n.biometricUnavailableNotice,
+                        l10n.biometricUnavailableNoPinNotice,
                         style: theme.textTheme.bodySmall?.copyWith(
                           color: theme.colorScheme.error,
                         ),
@@ -359,7 +359,7 @@ class _BiometricLockScreenState extends State<BiometricLockScreen> {
                       ),
                       const SizedBox(height: 16),
                       FilledButton(
-                        onPressed: _controller.unlockSession,
+                        onPressed: _authInProgress ? null : _initAuthState,
                         child: Text(l10n.retry),
                       ),
                     ],

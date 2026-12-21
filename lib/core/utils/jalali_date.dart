@@ -152,17 +152,18 @@ class JalaliDate implements Comparable<JalaliDate> {
     return DateTime(gy, gm, gd, hour, minute, second, millisecond);
   }
 
-  /// Returns `true` if [year] is a Jalali leap year (33-year cycle).
+  /// Returns `true` if [year] is a Jalali leap year (33-year cycle matching
+  /// [fromDateTime] / [toDateTime] offset `year + 1595`).
   static bool isLeapYear(int year) {
     final mod = (year + 1595) % 33;
-    return mod == 1 ||
-        mod == 5 ||
-        mod == 9 ||
-        mod == 13 ||
-        mod == 17 ||
-        mod == 22 ||
-        mod == 26 ||
-        mod == 30;
+    return mod == 0 ||
+        mod == 4 ||
+        mod == 8 ||
+        mod == 12 ||
+        mod == 16 ||
+        mod == 20 ||
+        mod == 24 ||
+        mod == 28;
   }
 
   /// Returns the number of days in [month] of [year].

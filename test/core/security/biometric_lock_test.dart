@@ -11,6 +11,7 @@ import 'package:sms_manager/core/security/biometric_lock_controller.dart';
 import 'package:sms_manager/core/security/pin_hasher.dart';
 import 'package:sms_manager/core/theme/theme_controller.dart';
 import 'package:sms_manager/features/security/presentation/pages/biometric_lock_screen.dart';
+import 'package:sms_manager/features/security/presentation/widgets/pin_dialogs.dart';
 import 'package:sms_manager/features/settings/presentation/pages/settings_page.dart';
 
 class _FakeBiometricAuthService implements IBiometricAuthService {
@@ -305,6 +306,131 @@ void main() {
       await _tapPin(tester, '2468');
       expect(find.text('UNLOCKED_HOME'), findsOneWidget);
       expect(controller.isAppLocked, isFalse);
+    });
+
+    testWidgets('BiometricLockScreen Retry re-checks capability instead of bypassing lock', (tester) async {
+      final fakeAuth = _FakeBiometricAuthService(
+        capability: BiometricCapability.none,
+      );
+      final controller = BiometricLockController(
+        authService: fakeAuth,
+        initialEnabled: true,
+        initialScope: BiometricLockScope.fullApp,
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: BiometricLockScreen(
+            lockController: controller,
+            autoPrompt: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(controller.isAppLocked, isTrue);
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(controller.isAppLocked, isTrue);
+
+      // Enabling device auth lets Retry reveal biometric authentication (still locked until verified).
+      fakeAuth.capability = const BiometricCapability(
+        hasBiometrics: true,
+        hasDeviceCredential: true,
+      );
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.fingerprint_rounded), findsOneWidget);
+      expect(controller.isAppLocked, isTrue);
+
+      fakeAuth.nextOutcome = BiometricAuthOutcome.success;
+      await tester.tap(find.byIcon(Icons.fingerprint_rounded));
+      await tester.pumpAndSettle();
+      expect(fakeAuth.authenticateCalls, 1);
+      expect(controller.isAppLocked, isFalse);
+    });
+
+    testWidgets('verifySecurityForSettingsChange fails closed when auth and PIN are absent', (tester) async {
+      final fakeAuth = _FakeBiometricAuthService(
+        capability: BiometricCapability.none,
+      );
+      final controller = BiometricLockController(
+        authService: fakeAuth,
+        initialEnabled: true,
+      );
+
+      late bool result;
+      await tester.pumpWidget(
+        MaterialApp(
+          locale: const Locale('en'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => ElevatedButton(
+                onPressed: () async {
+                  result = await verifySecurityForSettingsChange(
+                    context: context,
+                    lockController: controller,
+                    allowPinSetupIfMissing: false,
+                  );
+                },
+                child: const Text('CHECK'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('CHECK'));
+      await tester.pumpAndSettle();
+      expect(result, isFalse);
+    });
+
+    test('BiometricLockController.load preserves state and flags error on storage failure', () async {
+      final controller = BiometricLockController(
+        authService: _FakeBiometricAuthService(),
+        initialEnabled: true,
+        preferencesProvider: () async => throw Exception('prefs failed'),
+      );
+
+      await controller.load();
+      expect(controller.isEnabled, isTrue);
+      expect(controller.isLoadFailed, isTrue);
+    });
+
+    testWidgets('AppRouter gates /inbox in financialOnly mode', (tester) async {
+      final fakeAuth = _FakeBiometricAuthService(
+        capability: BiometricCapability.none,
+      );
+      final controller = BiometricLockController(
+        authService: fakeAuth,
+        initialEnabled: true,
+        initialScope: BiometricLockScope.financialOnly,
+      );
+      await controller.setFallbackPin('1357');
+
+      final router = AppRouter.createRouter(
+        lockController: controller,
+        initialLocation: AppRouter.inboxPath,
+        autoPromptLock: false,
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp.router(
+          locale: const Locale('en'),
+          supportedLocales: LocaleController.supportedLocales,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          routerConfig: router,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Financial Section Locked'), findsOneWidget);
+      expect(controller.isFinancialLocked, isTrue);
     });
   });
 }

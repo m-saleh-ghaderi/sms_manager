@@ -59,7 +59,25 @@ class ComputeBankBalances {
     DateTime? latestOverall;
 
     for (final entry in bankCards.entries) {
-      final cards = entry.value.values.toList()
+      final cardsMap = entry.value;
+      // Avoid double-counting a single-card bank when some SMS from the same
+      // account omit the card tail (e.g. Paya/Satna/salary alerts -> `_default`).
+      if (cardsMap.length == 2 && cardsMap.containsKey('_default')) {
+        final defaultCard = cardsMap['_default']!;
+        final numberedKey = cardsMap.keys.firstWhere((k) => k != '_default');
+        final numberedCard = cardsMap[numberedKey]!;
+        final useDefault = defaultCard.updatedAt.isAfter(numberedCard.updatedAt);
+        cardsMap.remove('_default');
+        if (useDefault) {
+          cardsMap[numberedKey] = BankCardBalance(
+            cardTail: numberedCard.cardTail,
+            balanceRial: defaultCard.balanceRial,
+            updatedAt: defaultCard.updatedAt,
+          );
+        }
+      }
+
+      final cards = cardsMap.values.toList()
         ..sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
       final bankTotal = cards.fold<int>(0, (sum, c) => sum + c.balanceRial);

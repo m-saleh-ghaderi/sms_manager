@@ -427,7 +427,7 @@ object SmsCategoryHelper {
 
         if (isKnownBank) {
             val hasMarketingOnly = matchesAny(compactText, spacedText, bankMarketingPhrases)
-            if (hasMarketingOnly && !hasRealTxEvidence) return false
+            if (hasMarketingOnly && !hasCard && !hasStrongBalance) return false
             return hasCorePhrase || hasLoanPhrase || hasBalance || hasCard || hasAmount
         }
 
@@ -492,11 +492,11 @@ object SmsCategoryHelper {
         RegexOption.IGNORE_CASE,
     )
     private val balanceRegex = Regex(
-        "(?:مانده(?:\\s+حساب|\\s+قابل\\s+برداشت|\\s+فعلی)?|موجودی(?:\\s+حساب|\\s+کارت|\\s+فعلی)?|balance|bal)\\s*[:=\\-]?\\s*([0-9][0-9,.]*(?:/\\d{3})*)(?:\\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?",
+        "(?:مانده(?:\\s+(?:حساب|قابل\\s+برداشت|فعلی|قبلی|جدید|کل)){0,2}|موجودی(?:\\s+(?:حساب|کارت|قابل\\s+برداشت|فعلی|قبلی|کل)){0,2}|balance(?:\\s+available)?|available\\s+balance|bal)\\s*[:=\\-]?\\s*([0-9][0-9,.]*(?:/\\d{3})*)(?:\\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?",
         RegexOption.IGNORE_CASE,
     )
     private val strongBalanceCueRegex = Regex(
-        "(?:(?:مانده(?:\\s+حساب|\\s+قابل\\s+برداشت|\\s+فعلی)?|موجودی\\s+(?:حساب|کارت|فعلی)|balance|bal)\\s*[:=\\-]?\\s*[0-9][0-9,./]*|موجودی\\s*[:=\\-]?\\s*[0-9][0-9,./]*\\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))",
+        "(?:(?:مانده(?:\\s+(?:حساب|قابل\\s+برداشت|فعلی|قبلی|جدید|کل)){0,2}|موجودی\\s+(?:حساب|کارت|قابل\\s+برداشت|فعلی|قبلی|کل)|balance(?:\\s+available)?|available\\s+balance|bal)\\s*[:=\\-]?\\s*[0-9][0-9,./]*|موجودی\\s*[:=\\-]?\\s*[0-9][0-9,./]*\\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))",
         RegexOption.IGNORE_CASE,
     )
     private val installmentCountRegex = Regex("\\d+\\s*قسطه?")

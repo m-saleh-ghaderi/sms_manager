@@ -349,14 +349,14 @@ class MessageClassifier {
 
   /// Regex extracting balance after `مانده` / `موجودی` (with optional trailing Rial/Toman).
   static final _balanceRegex = RegExp(
-    r'(?:مانده(?:\s+حساب|\s+قابل\s+برداشت|\s+فعلی)?|موجودی(?:\s+حساب|\s+کارت|\s+فعلی)?|balance|bal)\s*[:=\-]?\s*([0-9][0-9,\.]*(?:/\d{3})*)(?:\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?',
+    r'(?:مانده(?:\s+(?:حساب|قابل\s+برداشت|فعلی|قبلی|جدید|کل)){0,2}|موجودی(?:\s+(?:حساب|کارت|قابل\s+برداشت|فعلی|قبلی|کل)){0,2}|balance(?:\s+available)?|available\s+balance|bal)\s*[:=\-]?\s*([0-9][0-9,\.]*(?:/\d{3})*)(?:\s*(ریال|ريال|تومان|تومن|rials?|tomans?))?',
     caseSensitive: false,
   );
 
   /// Standalone numeric balance cue (`مانده 12,000,000` or `موجودی حساب 500000`)
   /// without false-matching non-financial stock text (`موجودی کالا: 5 عدد`).
   static final _strongBalanceCueRegex = RegExp(
-    r'(?:(?:مانده(?:\s+حساب|\s+قابل\s+برداشت|\s+فعلی)?|موجودی\s+(?:حساب|کارت|فعلی)|balance|bal)\s*[:=\-]?\s*[0-9][0-9,\./]*|موجودی\s*[:=\-]?\s*[0-9][0-9,\./]*\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))',
+    r'(?:(?:مانده(?:\s+(?:حساب|قابل\s+برداشت|فعلی|قبلی|جدید|کل)){0,2}|موجودی\s+(?:حساب|کارت|قابل\s+برداشت|فعلی|قبلی|کل)|balance(?:\s+available)?|available\s+balance|bal)\s*[:=\-]?\s*[0-9][0-9,\./]*|موجودی\s*[:=\-]?\s*[0-9][0-9,\./]*\s*(?:ریال|ريال|تومان|تومن|rials?|tomans?))',
     caseSensitive: false,
   );
 
@@ -509,7 +509,7 @@ class MessageClassifier {
         'نصب اپلیکیشن',
         'جشنواره',
       ]);
-      if (hasMarketingOnly && !hasRealTxEvidence) {
+      if (hasMarketingOnly && !hasCard && !hasStrongBalance) {
         return null;
       }
       isBank = hasCoreBankPhrase ||
@@ -971,7 +971,57 @@ class MessageClassifier {
 
   // ─────────────────── TRANSACTION PARSER ────────────────────
 
+  // Normalized forms (Alef Madda `آ` is mapped to `ا` by `normalizeText`).
+  static const _nonExecutedTxPhrases = [
+    'ناموفق',
+    'لغو شده',
+    'تراکنش لغو',
+    'انجام نشد',
+    'عدم انجام',
+    'موجودی کافی نیست',
+    'سقف انتقال',
+    'سقف تراکنش',
+    'یاداور',
+    'یاداوری',
+    'unsuccessful',
+    'failed',
+    'declined',
+    'cancelled',
+    'canceled',
+  ];
+
+  static final _balanceKeywordRegex = RegExp(
+    r'(?:مانده|موجودی|balance|\bbal\b)',
+    caseSensitive: false,
+  );
+
+  static final _clauseBoundaryRegex = RegExp(
+    r'(?:[\n\r;؛|،]|\.\s|(?:ریال|ريال|تومان|تومن|rials?|tomans?)(?=\s|$|[.,;:،؛|]))',
+    caseSensitive: false,
+  );
+
+  bool _isPrecededByBalanceCue(String text, int matchStart) {
+    final windowStart = matchStart >= 36 ? matchStart - 36 : 0;
+    var prefix = text.substring(windowStart, matchStart);
+
+    // Clamp to the current clause (note: `normalizeText` collapses newlines to
+    // spaces, so stopping at a prior currency token keeps line-1 balances from
+    // suppressing a separate transaction amount on line 2).
+    final clauseBoundary = _clauseBoundaryRegex.allMatches(prefix).lastOrNull;
+    if (clauseBoundary != null) {
+      prefix = prefix.substring(clauseBoundary.end);
+    }
+
+    return _balanceKeywordRegex.hasMatch(prefix);
+  }
+
   _TransactionInfo? _parseTransaction(String text) {
+    // Ignore failed, cancelled, reminder, limit, or marketing-only notices so
+    // they do not distort cashflow totals while still preserving balanceRial.
+    for (final phrase in _nonExecutedTxPhrases) {
+      if (text.contains(phrase)) return null;
+    }
+
     // Detect direction
     TransactionType? txType;
     if (text.contains('واریز') ||
@@ -1000,7 +1050,7 @@ class MessageClassifier {
       txType = TransactionType.debit;
     }
 
-    // Extract positive amount (prefer an amount not preceded by balance keywords like مانده/موجودی)
+    // Extract positive amount (never fall back to a balance-labeled match).
     final matches = _amountRegex
         .allMatches(text)
         .where((m) => _parsePositiveAmountDigits(m) != null)
@@ -1009,23 +1059,18 @@ class MessageClassifier {
 
     RegExpMatch? selectedMatch;
     for (final m in matches) {
-      final prefixStart = m.start >= 16 ? m.start - 16 : 0;
-      final prefix = text.substring(prefixStart, m.start);
-      final isBalance = prefix.contains('مانده') ||
-          prefix.contains('موجودی') ||
-          prefix.contains('balance');
-      if (!isBalance) {
+      if (!_isPrecededByBalanceCue(text, m.start)) {
         selectedMatch = m;
         break;
       }
     }
 
-    // Pure balance inquiries (without a separate transaction amount or direction)
-    // should populate balanceRial only, not amountRial.
-    if (selectedMatch == null && txType == null) {
+    // Balance-only messages (including labels like "مانده قابل برداشت:")
+    // should populate balanceRial only, never amountRial/txType.
+    if (selectedMatch == null) {
       return null;
     }
-    final match = selectedMatch ?? matches.first;
+    final match = selectedMatch;
 
     final amount = _parsePositiveAmountDigits(match);
     if (amount == null) return null;
