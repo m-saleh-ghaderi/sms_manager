@@ -133,7 +133,8 @@ class MessageClassifier {
     }
 
     // ── 4. Government / Public Services ──
-    if (_matchesGovernment(text, addr)) {
+    if (!_hasCarrierWalletSignal(text, spacedText, addr) &&
+        _matchesGovernment(text, addr)) {
       return const ClassificationResult(categoryId: 'government');
     }
 
@@ -248,8 +249,7 @@ class MessageClassifier {
     'کسر از حساب',
   ];
 
-  /// Transaction action verbs accepted when paired with currency amount, card
-  /// tail, balance, or a known bank sender.
+  /// Transaction action verbs accepted with a known bank, card tail, or balance.
   static const _bankActionVerbs = [
     'واریز',
     'واريز',
@@ -271,6 +271,86 @@ class MessageClassifier {
     'debit',
     'purchase',
   ];
+
+  /// Higher-confidence banking verbs allowed to pair with an amount on unknown
+  /// numeric senders (excludes generic retail `خرید`/`purchase`/`کسر`).
+  static const _bankSpecificActionVerbs = [
+    'واریز',
+    'واريز',
+    'برداشت',
+    'انتقال',
+    'سود سپرده',
+    'کارت به کارت',
+    'ساتنا',
+    'variz',
+    'bardasht',
+    'deposit',
+    'withdraw',
+  ];
+
+  static const _bankMarketingPhrases = [
+    'قرعه کشی',
+    'نصب اپلیکیشن',
+    'جشنواره',
+    'جایزه',
+  ];
+
+  static const _nonBankWalletOrBnplPhrases = [
+    'دیجی پی',
+    'دیجیپی',
+    'اسنپ پی',
+    'اسنپپی',
+    'ازکی وام',
+    'اسنپ بیمه',
+    'اسنپبیمه',
+    'کیف پول',
+    'جیب جت',
+    'جیبجت',
+    'زرین پال',
+    'زرینپال',
+    'زیبال',
+    'وندار',
+    'ون دار',
+    'وندی',
+    'پی پینگ',
+    'لندو',
+    'بیمیتو',
+    'بیمه بازار',
+    'بیمه دات کام',
+    'تپسی دکتر',
+    'دیجی کالا',
+    'دیجیکالا',
+    'سوپرمارکت فوری',
+    'dgka.me',
+    'dgpay.ir',
+    'l.snpy.ir',
+    'topickshop',
+    'my.irancell.ir',
+    'irancell.ir',
+    'id=bnpl',
+    'بن خرید',
+    'بسته اینترنتی',
+  ];
+
+  static const _nonBankWalletWordPhrases = [
+    'تارا',
+    'ازکی',
+  ];
+
+  static const _thirdPartyReceiptPhrases = [
+    'با تشکر از پرداخت شما',
+    'هزینه تراکنش با احتساب',
+    'مالیات بر ارزش افزوده',
+    'درگاه پرداخت',
+    'شماره پیگیری بانکی',
+    'سرویس اعتباری',
+    'تسویه کنید',
+  ];
+
+  static final _missedCallRegex = RegExp(
+    r'(?:تعداد\s+\d+\s+تماس|تماس\s+از\s+دست\s+رفته|تماس\s+بی\s*پاسخ|missed\s+call)',
+    caseSensitive: false,
+  );
 
   /// Short bank terms checked on word boundaries so substrings like
   /// `پایان` / `دوام` / `شبانه` are excluded.
@@ -314,8 +394,13 @@ class MessageClassifier {
   static const _carrierBrands = [
     'ایرانسل',
     'ایرانسل من',
+    'irancell',
+    'my.irancell.ir',
+    'irancell.ir',
     'همراه اول',
+    'mci.ir',
     'رایتل',
+    'rightel.ir',
     'شاتل موبایل',
   ];
 
@@ -410,13 +495,37 @@ class MessageClassifier {
         _installmentCountRegex.hasMatch(spacedText);
   }
 
+  /// Strong balance cue explicitly mentioning `مانده`, `موجودی حساب/کارت`, or `balance`.
+  /// Excludes bare `موجودی 170 تومن` so shop loyalty promos cannot bypass opt-out guards.
+  static final _strongAccountBalanceCueRegex = RegExp(
+    r'(?:مانده(?:\s+(?:حساب|قابل\s+برداشت|فعلی|قبلی|جدید|کل)){0,2}|موجودی\s+(?:حساب|کارت|قابل\s+برداشت|فعلی|قبلی|کل)|balance(?:\s+available)?|available\s+balance|bal)\s*[:=\-]?\s*[0-9][0-9,\./]*',
+    caseSensitive: false,
+  );
+
   bool _hasCarrierWalletSignal(String text, String spacedText, String addr) {
+    if (_hasAnyPhrase(text, spacedText, const [
+      'جیب جت',
+      'جیبجت',
+      'id=bnpl',
+      'بسته اینترنتی',
+    ])) {
+      return true;
+    }
     final hasOperatorBrand = _hasAnyPhrase(text, spacedText, _carrierBrands) ||
         _operatorSenders.any((s) => addr == s || addr.startsWith('$s '));
     if (!hasOperatorBrand) return false;
     return _hasAnyPhrase(text, spacedText, _carrierWalletTerms) ||
         _carrierPackageRegex.hasMatch(text) ||
         _carrierPackageRegex.hasMatch(spacedText);
+  }
+
+  bool _hasNonBankWalletOrBnplSignal(String text, String spacedText) {
+    return _hasAnyPhrase(text, spacedText, _nonBankWalletOrBnplPhrases) ||
+        _hasAnyWordPhrase(text, spacedText, _nonBankWalletWordPhrases);
+  }
+
+  bool _hasThirdPartyReceiptSignal(String text, String spacedText) {
+    return _hasAnyPhrase(text, spacedText, _thirdPartyReceiptPhrases);
   }
 
   static String _stripUssdCodes(String input) =>
@@ -478,6 +587,9 @@ class MessageClassifier {
         _balanceRegex.hasMatch(spacedText);
     final hasStrongBalance = _strongBalanceCueRegex.hasMatch(text) ||
         _strongBalanceCueRegex.hasMatch(spacedText);
+    final hasStrongAccountBalance =
+        _strongAccountBalanceCueRegex.hasMatch(text) ||
+            _strongAccountBalanceCueRegex.hasMatch(spacedText);
     final hasAmount = _hasPositiveAmountSignal(text, spacedText);
     final hasCoreBankPhrase = _hasAnyPhrase(text, spacedText, _coreBankPhrases) ||
         _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
@@ -486,39 +598,52 @@ class MessageClassifier {
     final hasActionVerb =
         _hasAnyPhrase(text, spacedText, _bankActionVerbs) ||
             _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
+    final hasBankSpecificAction =
+        _hasAnyPhrase(text, spacedText, _bankSpecificActionVerbs) ||
+            _hasAnyWordPhrase(text, spacedText, _bankWordPhrases);
 
-    // 1. Carrier credit/wallet promos (e.g. Irancell JibJet mentioning واریز ریال)
-    // must go to Operator unless backed by a real bank or masked bank card/balance.
-    if (!isKnownOrNamedBank &&
-        !hasCard &&
-        !hasStrongBalance &&
-        _hasCarrierWalletSignal(text, spacedText, addr)) {
+    // 0. Missed-call notifications belong in Operator, never Bank.
+    if (!hasCard &&
+        !hasStrongAccountBalance &&
+        (_missedCallRegex.hasMatch(text) ||
+            _missedCallRegex.hasMatch(spacedText))) {
+      return null;
+    }
+
+    // 1. Carrier credit/wallet promos (e.g. JibJet, my.irancell.ir) and
+    // third-party payment receipts ("با تشکر از پرداخت شما ... ازطریق بانک X")
+    // must not enter Bank unless backed by a masked card or bank account balance.
+    if (!hasCard &&
+        !hasStrongAccountBalance &&
+        (_hasCarrierWalletSignal(text, spacedText, addr) ||
+            _hasThirdPartyReceiptSignal(text, spacedText) ||
+            _hasNonBankWalletOrBnplSignal(text, spacedText))) {
       return null;
     }
 
     // 2. Promo opt-out guard (لغو11 / لغو۱۱ / لغو ارسال):
-    // Require concrete transaction evidence (card, balance, or known-bank tx)
-    // so marketing SMS with بانک/وام/تخفیف never pollute the bank folder.
+    // Require concrete bank evidence (card, or known-bank tx / account balance)
+    // so shop loyalty texts like "موجودی 170 تومن ... لغو11" never enter Bank.
     final hasPromoOptOut = _hasPromoOptOut(text, spacedText);
     final hasRealTxEvidence = hasAmount || hasStrongBalance || hasCard;
     if (hasPromoOptOut) {
       if (!hasRealTxEvidence) return null;
       final strongBankOptOutOverride = hasCard ||
-          hasStrongBalance ||
-          (isKnownOrNamedBank && hasAmount && hasActionVerb);
+          (isKnownOrNamedBank &&
+              ((hasAmount && hasActionVerb) || hasStrongAccountBalance));
       if (!strongBankOptOutOverride) return null;
+    }
+
+    // 3. Marketing / lottery / raffle promos (e.g. "با خرید هر شارژ ... قرعه کشی جایزه")
+    // never belong in Bank unless backed by a real masked card or bank balance.
+    if (!hasCard &&
+        !hasStrongAccountBalance &&
+        _hasAnyPhrase(text, spacedText, _bankMarketingPhrases)) {
+      return null;
     }
 
     var isBank = false;
     if (isKnownOrNamedBank) {
-      final hasMarketingOnly = _hasAnyPhrase(text, spacedText, const [
-        'قرعه کشی',
-        'نصب اپلیکیشن',
-        'جشنواره',
-      ]);
-      if (hasMarketingOnly && !hasCard && !hasStrongBalance) {
-        return null;
-      }
       isBank = hasCoreBankPhrase ||
           hasLoanPhrase ||
           hasBalance ||
@@ -526,19 +651,19 @@ class MessageClassifier {
           hasAmount;
     } else {
       // Unknown/numeric short code: guard against BNPL ads, discount offers, and order confirmations
-      // unless accompanied by a real bank card or balance.
+      // unless accompanied by a real bank card or explicit account balance.
       final hasCommercialConflict = _hasInstallmentAd(text, spacedText) ||
           _matchesDiscount(text, spacedText) ||
           _hasNonBankShopSignal(text, spacedText);
-      if (hasCommercialConflict && !hasCard && !hasStrongBalance) {
+      if (hasCommercialConflict && !hasCard && !hasStrongAccountBalance) {
         return null;
       }
 
       // Accept genuine short numeric-sender bank SMS (>= 2 distinct bank signals):
-      // A) Bank action verb + currency amount (e.g. واریز/برداشت/خرید/انتقال + ریال/تومان)
-      final actionPlusAmount = hasActionVerb && hasAmount;
-      // B) Genuine numeric balance cue (مانده <digits> / موجودی حساب <digits> / موجودی <digits> ریال)
-      final balanceSignal = hasStrongBalance;
+      // A) Bank-specific action verb + currency amount (excludes bare retail خرید/purchase/کسر)
+      final actionPlusAmount = hasBankSpecificAction && hasAmount;
+      // B) Explicit bank balance cue (مانده <digits> / موجودی حساب <digits>)
+      final balanceSignal = hasStrongAccountBalance;
       // C) Masked card / account + amount, balance, or bank action
       final cardPlusBankEvidence =
           hasCard && (hasAmount || hasBalance || hasActionVerb || hasCoreBankPhrase);
@@ -719,6 +844,10 @@ class MessageClassifier {
 
   static const _operatorPhrases = [
     'ایرانسل',
+    'irancell.ir',
+    'my.irancell.ir',
+    'جیب جت',
+    'جیبجت',
     'همراه اول',
     'رایتل',
     'شاتل موبایل',
@@ -737,6 +866,9 @@ class MessageClassifier {
     'سرویس ارزش',
     'خط اختصاصی',
     'مخابرات',
+    'تماس از دست رفته',
+    'تماس بی پاسخ',
+    'missed call',
   ];
 
   static const _operatorSenders = [
@@ -745,7 +877,11 @@ class MessageClassifier {
   ];
 
   bool _matchesOperator(String text, String spacedText, String addr) {
-    if (_hasAnyPhrase(text, spacedText, _operatorPhrases)) return true;
+    if (_hasAnyPhrase(text, spacedText, _operatorPhrases) ||
+        _missedCallRegex.hasMatch(text) ||
+        _missedCallRegex.hasMatch(spacedText)) {
+      return true;
+    }
     for (final sender in _operatorSenders) {
       if (addr == sender || addr.startsWith('$sender ')) return true;
     }
@@ -999,7 +1135,7 @@ class MessageClassifier {
   );
 
   static final _clauseBoundaryRegex = RegExp(
-    r'(?:[\n\r;؛|،]|\.\s|(?:ریال|ريال|تومان|تومن|rials?|tomans?)(?=\s|$|[.,;:،؛|]))',
+    r'(?:[\n\r;؛|،]|\.\s|(?:ریال|ريال|تومان|تومن|rials?|tomans?)(?=\s|$|[.,;:،؛|])|(?:واریز|واريز|(?<!قابل\s)برداشت|خرید|خريد|انتقال|پرداخت|کسر|variz|bardasht|deposit|withdraw|purchase|debit|credit))',
     caseSensitive: false,
   );
 

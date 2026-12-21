@@ -70,7 +70,14 @@ abstract interface class IMessageRepository {
   });
 
   /// Watches distinct canonical bank names present in local bank messages.
-  Stream<List<String>> watchDistinctBanks({int? simSlot});
+  ///
+  /// When [onlyWithFinancialData] is `true`, only banks having at least one
+  /// parsed transaction (`amountRial > 0` and valid `txType`) or parsed balance
+  /// are returned (used by `InsightsPage`), keeping `'سایر بانک‌ها'` last.
+  Stream<List<String>> watchDistinctBanks({
+    int? simSlot,
+    bool onlyWithFinancialData = false,
+  });
 
   /// Watches bank messages containing a parsed balance ordered newest-first.
   Stream<List<MessageEntity>> watchBankBalanceMessages({

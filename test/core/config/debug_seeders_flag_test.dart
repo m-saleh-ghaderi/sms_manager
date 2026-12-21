@@ -150,7 +150,10 @@ class _InMemoryMessageRepository implements IMessageRepository {
       );
 
   @override
-  Stream<List<String>> watchDistinctBanks({int? simSlot}) =>
+  Stream<List<String>> watchDistinctBanks({
+    int? simSlot,
+    bool onlyWithFinancialData = false,
+  }) =>
       Stream.value(const []);
 
   @override

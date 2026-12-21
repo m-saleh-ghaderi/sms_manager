@@ -131,13 +131,19 @@ class _FakeUiRepository implements IMessageRepository {
   }
 
   @override
-  Stream<List<String>> watchDistinctBanks({int? simSlot}) async* {
+  Stream<List<String>> watchDistinctBanks({
+    int? simSlot,
+    bool onlyWithFinancialData = false,
+  }) async* {
     final banks = _messages
         .where(
           (m) =>
               m.primaryCategory == 'bank' &&
               (simSlot == null || m.simSlot == simSlot) &&
-              m.bankName != null,
+              m.bankName != null &&
+              (!onlyWithFinancialData ||
+                  (m.amountRial != null && m.amountRial! > 0 && m.txType != null) ||
+                  m.balanceRial != null),
         )
         .map((m) => m.bankName!)
         .toSet()

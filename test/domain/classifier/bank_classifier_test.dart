@@ -359,13 +359,21 @@ l.snpy.ir/5jcdi
       expect(withdraw.txType, TransactionType.debit);
       expect(withdraw.amountRial, 2500000);
 
-      final purchase = classifier.classify(
+      // Bare retail "خرید + مبلغ" from an unknown short code without card/balance/bank
+      // must NOT pollute the bank folder.
+      final barePurchase = classifier.classify(
         body: 'خرید 350,000 ریال',
         senderAddress: '50001234',
       );
-      expect(purchase.categoryId, 'bank');
-      expect(purchase.txType, TransactionType.debit);
-      expect(purchase.amountRial, 350000);
+      expect(barePurchase.categoryId, isNot('bank'));
+
+      final purchaseWithCard = classifier.classify(
+        body: 'خرید 350,000 ریال کارت *4532',
+        senderAddress: '50001234',
+      );
+      expect(purchaseWithCard.categoryId, 'bank');
+      expect(purchaseWithCard.txType, TransactionType.debit);
+      expect(purchaseWithCard.amountRial, 350000);
 
       final transfer = classifier.classify(
         body: 'انتقال 1,200,000 ریال',
@@ -641,6 +649,217 @@ l.snpy.ir/5jcdi
       expect(summary.transactions.map((m) => m.smsId).toList(), [10]);
       expect(summary.totalCreditRial, 2000000);
       expect(summary.totalDebitRial, 0);
+    });
+
+    test(
+        'watchDistinctBanks(onlyWithFinancialData: true) excludes info-only rows and sorts سایر بانک‌ها last',
+        () async {
+      final now = DateTime(2026, 12, 21, 12);
+      await repo.upsertMessages([
+        MessageEntity(
+          smsId: 20,
+          address: '+9830001111',
+          normalizedAddress: '30001111',
+          body: 'واریز 500,000 ریال *4532',
+          date: now,
+          isRead: true,
+          primaryCategory: 'bank',
+          amountRial: 500000,
+          txType: TransactionType.credit,
+          bankName: 'سایر بانک‌ها',
+        ),
+        MessageEntity(
+          smsId: 21,
+          address: '+9830001112',
+          normalizedAddress: '30001112',
+          body: 'برداشت 100,000 ریال *4532',
+          date: now.subtract(const Duration(minutes: 1)),
+          isRead: true,
+          primaryCategory: 'bank',
+          amountRial: 100000,
+          txType: TransactionType.debit,
+          bankName: 'سایر بانک‌ها',
+        ),
+        MessageEntity(
+          smsId: 22,
+          address: 'BankMellat',
+          normalizedAddress: 'bankmellat',
+          body: 'مانده حساب *9911: 9,000,000 ریال',
+          date: now.subtract(const Duration(minutes: 2)),
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملت',
+          balanceRial: 9000000,
+        ),
+        MessageEntity(
+          smsId: 23,
+          address: 'BankMelli',
+          normalizedAddress: 'bankmelli',
+          body: 'بانک ملی: اطلاعیه سرویس شبا',
+          date: now.subtract(const Duration(minutes: 3)),
+          isRead: true,
+          primaryCategory: 'bank',
+          bankName: 'بانک ملی',
+        ),
+      ]);
+
+      final allBanks = await repo.watchDistinctBanks().first;
+      expect(allBanks, ['بانک ملت', 'بانک ملی', 'سایر بانک‌ها']);
+
+      final financialBanks =
+          await repo.watchDistinctBanks(onlyWithFinancialData: true).first;
+      expect(financialBanks, ['بانک ملت', 'سایر بانک‌ها']);
+      expect(MessageSyncService.currentClassifierVersion, greaterThanOrEqualTo(5));
+    });
+  });
+
+  group('Real-world non-bank leak fixes & Shetab BIN recognition', () {
+    const classifier = MessageClassifier();
+
+    test('blocks all 7 reported non-bank samples from bank category', () {
+      const missedCall =
+          'شما در تاريخ 30/09/1405 12:09 تعداد 1 تماس از 0913 داشته ايد.';
+      expect(
+        classifier.classify(body: missedCall, senderAddress: '989981600722').categoryId,
+        'operator',
+      );
+
+      const chargeLottery =
+          'با خريد هر شارژ 100,000 توماني يا افزايش اعتبار به همين ميزان، يک امتياز در قرعه کشي 10 جايزه 400 ميليوني دريافت کنيد.';
+      expect(
+        classifier.classify(body: chargeLottery, senderAddress: '985000310403').categoryId,
+        isNot('bank'),
+      );
+
+      const jibJetNoPersianBrand = '''
+الآن بسته اینترنتی بخر، آخر ماه پرداخت کن.
+مشترک
+شما 1500000 ریال اعتبار در حساب جیب جت خود دارید.
+برای استفاده از این اعتبار،هنگام خرید بسته، گزینه "پرداخت اعتباری جیب جت" رو انتخاب کنید.
+https://my.irancell.ir/dlp?id=bnpl&ph=989330720844''';
+      expect(
+        classifier.classify(body: jibJetNoPersianBrand, senderAddress: '9890001638').categoryId,
+        'operator',
+      );
+
+      const topickBalance = '''
+موجودی 170 تومن
+پرداخت کمتر=استفاده از امتیاز
+topickshop.com/vip
+لغو11''';
+      expect(
+        classifier.classify(body: topickBalance, senderAddress: '9850002724').categoryId,
+        isNot('bank'),
+      );
+
+      const irancellReceiptWithMellat = '''
+مشترک گرامی 9366955422,
+با تشکر از پرداخت شما.
+هزینه تراکنش با احتساب مالیات بر ارزش افزوده: 2,200,000 ریال، ازطریق بانک Mellat Bank، شماره پیگیری بانکی: 354335245615 و شماره پرداخت: 888900497113300465.
+بررسی جزئیات :
+*555*1*2#
+https://my.irancell.ir
+در صورت خرید شارژ از طریق سرویس اعتباری، شما می توانید بدهی خود را از طریق کارت های عضو شتاب تا پایان ماه تسویه کنید.
+https://my.irancell.ir/dlp?id=bnpl''';
+      expect(
+        classifier.classify(body: irancellReceiptWithMellat, senderAddress: 'Irancell').categoryId,
+        'operator',
+      );
+
+      const digikalaWallet = '''
+تبریک! کیف پول شما 200 تومان، برای خرید از سوپرمارکت فوری دیجی‌کالا شارژ شد 🎁
+مهلت استفاده: یک هفته⏰
+https://dgka.me/gtsd''';
+      expect(
+        classifier.classify(body: digikalaWallet, senderAddress: '98500030656').categoryId,
+        isNot('bank'),
+      );
+
+      const snappPayCashback = '''
+پرداخت موفق با اسنپ‌پی!
+تبریک! مبلغ ۱۸۸,۸۸۰ تومان بازگشت وجه، به کیف پول‌تان واریز شد.
+جزئیات بازگشت وجه: https://l.snpy.ir/wqbxd''';
+      expect(
+        classifier.classify(body: snappPayCashback, senderAddress: 'SnappPay').categoryId,
+        isNot('bank'),
+      );
+
+      const bareRetailPurchase = 'خرید 250,000 تومان انجام شد';
+      expect(
+        classifier.classify(body: bareRetailPurchase, senderAddress: '50001234').categoryId,
+        isNot('bank'),
+      );
+    });
+
+    test('identifies Iranian banks from Shetab 6/8-digit BINs and hides raw numeric prefixes', () {
+      final blu = classifier.classify(
+        body: 'برداشت 500,000 ریال از کارت 6219-8619-****-1234',
+        senderAddress: '+9830009911',
+      );
+      expect(blu.categoryId, 'bank');
+      expect(blu.bankName, 'بلوبانک');
+      expect(blu.cardTail, '1234');
+
+      final saman = classifier.classify(
+        body: 'برداشت 500,000 ریال از کارت 6219-86**-****-1234',
+        senderAddress: '+9830009911',
+      );
+      expect(saman.categoryId, 'bank');
+      expect(saman.bankName, 'بانک سامان');
+
+      final melli = classifier.classify(
+        body: 'خرید 300,000 ریال کارت 6037-99**-****-4532 مانده 8,000,000 ریال',
+        senderAddress: '9820001234',
+      );
+      expect(melli.categoryId, 'bank');
+      expect(melli.bankName, 'بانک ملی');
+      expect(melli.amountRial, 300000);
+      expect(melli.txType, TransactionType.debit);
+
+      final mellat = classifier.classify(
+        body: 'واریز 900,000 ریال کارت 610433******9911',
+        senderAddress: '50001234',
+      );
+      expect(mellat.categoryId, 'bank');
+      expect(mellat.bankName, 'بانک ملت');
+
+      final pasargad = classifier.classify(
+        body: 'برداشت 100,000 ریال کارت 5022-29**-****-7788',
+        senderAddress: '+9830001234',
+      );
+      expect(pasargad.categoryId, 'bank');
+      expect(pasargad.bankName, 'بانک پاسارگاد');
+
+      final unknown = classifier.classify(
+        body: 'واریز 500,000 ریال به حساب *4532',
+        senderAddress: '+9830009999',
+      );
+      expect(unknown.categoryId, 'bank');
+      expect(unknown.bankName, 'سایر بانک‌ها');
+    });
+
+    test('extracts tx amount when preceded by unitless balance line', () {
+      final result = classifier.classify(
+        body: 'بانک ملت\nمانده قبلی: 10,000,000\nواریز: 500,000 ریال',
+        senderAddress: 'BankMellat',
+      );
+      expect(result.categoryId, 'bank');
+      expect(result.balanceRial, 10000000);
+      expect(result.amountRial, 500000);
+      expect(result.txType, TransactionType.credit);
+    });
+
+    test('preserves genuine bank debit mentioning a store when card and balance are present', () {
+      final realDebit = classifier.classify(
+        body: 'بانک ملت\nبرداشت 500,000 ریال\nکارت *4532\nخرید از دیجی کالا\nمانده 10,000,000 ریال',
+        senderAddress: 'BankMellat',
+      );
+      expect(realDebit.categoryId, 'bank');
+      expect(realDebit.bankName, 'بانک ملت');
+      expect(realDebit.amountRial, 500000);
+      expect(realDebit.txType, TransactionType.debit);
+      expect(realDebit.balanceRial, 10000000);
+      expect(realDebit.cardTail, '4532');
     });
   });
 }

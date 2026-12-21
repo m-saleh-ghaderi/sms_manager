@@ -270,11 +270,18 @@ class DriftMessageRepository implements IMessageRepository {
   }
 
   @override
-  Stream<List<String>> watchDistinctBanks({int? simSlot}) {
+  Stream<List<String>> watchDistinctBanks({
+    int? simSlot,
+    bool onlyWithFinancialData = false,
+  }) {
     final simFilter = simSlot != null ? 'AND sim_slot = ?' : '';
-    final variables = simSlot != null
-        ? [Variable.withInt(simSlot)]
-        : const <Variable<Object>>[];
+    final financialFilter = onlyWithFinancialData
+        ? "AND ((amount_rial > 0 AND tx_type IN ('credit', 'debit')) OR balance_rial IS NOT NULL)"
+        : '';
+    final variables = <Variable<Object>>[
+      if (simSlot != null) Variable.withInt(simSlot),
+      Variable.withString('سایر بانک‌ها'),
+    ];
 
     final query = _db.customSelect(
       '''
@@ -287,8 +294,12 @@ class DriftMessageRepository implements IMessageRepository {
         AND bank_name IS NOT NULL
         AND TRIM(bank_name) != ''
         $simFilter
+        $financialFilter
       GROUP BY bank_name
-      ORDER BY tx_count DESC, latest_date DESC
+      ORDER BY
+        CASE WHEN bank_name = ? THEN 1 ELSE 0 END ASC,
+        tx_count DESC,
+        latest_date DESC
       ''',
       variables: variables,
       readsFrom: {_db.messages},

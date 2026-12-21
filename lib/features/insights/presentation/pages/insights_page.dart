@@ -166,7 +166,10 @@ class _InsightsPageState extends State<InsightsPage> {
         ],
       ),
       body: StreamBuilder<List<String>>(
-        stream: _repository.watchDistinctBanks(simSlot: _selectedSim),
+        stream: _repository.watchDistinctBanks(
+          simSlot: _selectedSim,
+          onlyWithFinancialData: true,
+        ),
         builder: (context, banksSnapshot) {
           final availableBanks = banksSnapshot.data ?? const <String>[];
           final effectiveBank =

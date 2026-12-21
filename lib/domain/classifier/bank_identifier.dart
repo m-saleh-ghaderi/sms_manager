@@ -15,19 +15,69 @@ class _BankSpec {
   final List<String> senderWordTokens;
 }
 
+/// Canonical label for bank SMS whose issuing bank could not be identified.
+const String kOtherBanksLabel = 'سایر بانک‌ها';
+
 /// Identifies the canonical Persian bank name from an SMS sender address
-/// and/or normalized message body.
+/// and/or normalized message body (including Shetab 6/8-digit card BIN prefixes).
 abstract final class BankIdentifier {
+  /// Longest-prefix-first Shetab BIN mapping (8-digit BluBank must precede 6-digit Saman).
+  static const List<(String prefix, String bankName)> _binPrefixes = [
+    ('62198619', 'بلوبانک'),
+    ('621986', 'بانک سامان'),
+    ('603799', 'بانک ملی'),
+    ('610433', 'بانک ملت'),
+    ('991975', 'بانک ملت'),
+    ('603769', 'بانک صادرات'),
+    ('627353', 'بانک تجارت'),
+    ('585983', 'بانک تجارت'),
+    ('589210', 'بانک سپه'),
+    ('627381', 'بانک انصار'),
+    ('636949', 'بانک حکمت'),
+    ('606373', 'بانک مهر ایران'),
+    ('502229', 'بانک پاسارگاد'),
+    ('639347', 'بانک پاسارگاد'),
+    ('628023', 'بانک مسکن'),
+    ('603770', 'بانک کشاورزی'),
+    ('639217', 'بانک کشاورزی'),
+    ('589463', 'بانک رفاه'),
+    ('622106', 'بانک پارسیان'),
+    ('639194', 'بانک پارسیان'),
+    ('627884', 'بانک پارسیان'),
+    ('627412', 'بانک اقتصاد نوین'),
+    ('502806', 'بانک شهر'),
+    ('504706', 'بانک شهر'),
+    ('636214', 'بانک آینده'),
+    ('502938', 'بانک دی'),
+    ('639607', 'بانک سرمایه'),
+    ('504172', 'بانک رسالت'),
+    ('627488', 'بانک کارآفرین'),
+    ('502910', 'بانک کارآفرین'),
+    ('639346', 'بانک سینا'),
+    ('505416', 'بانک گردشگری'),
+    ('505785', 'بانک ایران زمین'),
+    ('627760', 'پست بانک'),
+    ('502908', 'بانک توسعه تعاون'),
+    ('585947', 'بانک خاورمیانه'),
+    ('627961', 'بانک صنعت و معدن'),
+  ];
+
+  /// Extracts masked or full PAN prefixes from text while avoiding arbitrary tracking IDs.
+  static final RegExp _panCandidateRegex = RegExp(
+    r'\b(\d{4}[-\s]\d{2}[*\dxX]{2}[-\s*]*[*\dxX]{4}[-\s*]*\d{4}|\d{6,8}[-\s*]*[*xX]{2,8}[-\s*]*\d{4}|\d{16})\b',
+    caseSensitive: false,
+  );
+
   static const List<_BankSpec> _specs = [
     _BankSpec(
       canonicalName: 'بلوبانک',
-      bodyPhrases: ['بلوبانک', 'بلو بانک', 'بلوجونیور'],
+      bodyPhrases: ['بلوبانک', 'بلو بانک', 'بلوجونیور', 'بلو جونیور'],
       senderTokens: ['blubank', 'blu-bank'],
       senderWordTokens: ['blu'],
     ),
     _BankSpec(
       canonicalName: 'ویپاد',
-      bodyPhrases: ['ویپاد'],
+      bodyPhrases: ['ویپاد', 'وی پاد'],
       senderTokens: ['wepod'],
     ),
     _BankSpec(
@@ -37,60 +87,60 @@ abstract final class BankIdentifier {
     ),
     _BankSpec(
       canonicalName: 'بانک ملت',
-      bodyPhrases: ['بانک ملت', 'بهپرداخت ملت'],
+      bodyPhrases: ['بانک ملت', 'بهپرداخت ملت', 'همراه بانک ملت', 'حساب ملت', 'موبایل بانک ملت'],
       senderTokens: ['mellat', 'bankmellat', 'mellatbank'],
     ),
     _BankSpec(
       canonicalName: 'بانک ملی',
-      bodyPhrases: ['بانک ملی'],
+      bodyPhrases: ['بانک ملی', 'همراه بانک ملی', 'حساب ملی', 'کارت ملی', 'موبایل بانک ملی'],
       senderTokens: ['mellibank', 'bankmelli'],
       senderWordTokens: ['bmi', 'melli'],
     ),
     _BankSpec(
       canonicalName: 'بانک صادرات',
-      bodyPhrases: ['بانک صادرات'],
+      bodyPhrases: ['بانک صادرات', 'همراه بانک صادرات', 'حساب صادرات'],
       senderTokens: ['saderat', 'banksaderat'],
       senderWordTokens: ['bsi'],
     ),
     _BankSpec(
       canonicalName: 'بانک سامان',
-      bodyPhrases: ['بانک سامان'],
+      bodyPhrases: ['بانک سامان', 'سامان بانک', 'همراه بانک سامان', 'حساب سامان'],
       senderTokens: ['saman', 'banksaman', 'sb24'],
     ),
     _BankSpec(
       canonicalName: 'بانک پاسارگاد',
-      bodyPhrases: ['بانک پاسارگاد'],
+      bodyPhrases: ['بانک پاسارگاد', 'همراه بانک پاسارگاد', 'حساب پاسارگاد'],
       senderTokens: ['pasargad', 'bankpasargad'],
       senderWordTokens: ['bpi'],
     ),
     _BankSpec(
       canonicalName: 'بانک تجارت',
-      bodyPhrases: ['بانک تجارت'],
+      bodyPhrases: ['بانک تجارت', 'همراه بانک تجارت', 'حساب تجارت'],
       senderTokens: ['tejarat', 'banktejarat'],
     ),
     _BankSpec(
       canonicalName: 'بانک سپه',
-      bodyPhrases: ['بانک سپه'],
+      bodyPhrases: ['بانک سپه', 'همراه بانک سپه', 'حساب سپه'],
       senderTokens: ['sepah', 'banksepah'],
     ),
     _BankSpec(
       canonicalName: 'بانک مسکن',
-      bodyPhrases: ['بانک مسکن'],
+      bodyPhrases: ['بانک مسکن', 'همراه بانک مسکن', 'حساب مسکن'],
       senderTokens: ['maskan', 'bankmaskan'],
     ),
     _BankSpec(
       canonicalName: 'بانک کشاورزی',
-      bodyPhrases: ['بانک کشاورزی'],
+      bodyPhrases: ['بانک کشاورزی', 'همراه بانک کشاورزی', 'حساب کشاورزی'],
       senderTokens: ['keshavarzi', 'bki'],
     ),
     _BankSpec(
       canonicalName: 'بانک رفاه',
-      bodyPhrases: ['بانک رفاه'],
+      bodyPhrases: ['بانک رفاه', 'همراه بانک رفاه', 'حساب رفاه'],
       senderTokens: ['refah', 'bankrefah'],
     ),
     _BankSpec(
       canonicalName: 'بانک پارسیان',
-      bodyPhrases: ['بانک پارسیان'],
+      bodyPhrases: ['بانک پارسیان', 'همراه بانک پارسیان', 'حساب پارسیان'],
       senderTokens: ['parsian'],
       senderWordTokens: ['pec'],
     ),
@@ -101,18 +151,18 @@ abstract final class BankIdentifier {
     ),
     _BankSpec(
       canonicalName: 'بانک شهر',
-      bodyPhrases: ['بانک شهر'],
+      bodyPhrases: ['بانک شهر', 'همراه بانک شهر', 'حساب شهر'],
       senderTokens: ['shahrbank', 'bankshahr'],
       senderWordTokens: ['shahr'],
     ),
     _BankSpec(
       canonicalName: 'بانک آینده',
-      bodyPhrases: ['بانک اینده'],
+      bodyPhrases: ['بانک اینده', 'همراه بانک اینده'],
       senderTokens: ['ayandeh', 'ba24'],
     ),
     _BankSpec(
       canonicalName: 'بانک دی',
-      bodyPhrases: ['بانک دی'],
+      bodyPhrases: ['بانک دی', 'همراه بانک دی'],
       senderTokens: ['daybank', 'bankdey'],
       senderWordTokens: ['dey'],
     ),
@@ -193,6 +243,24 @@ abstract final class BankIdentifier {
     return pattern.hasMatch(text);
   }
 
+  /// Matches an Iranian bank from a masked or full Shetab card BIN inside [text].
+  static String? matchByCardBin(String text) {
+    for (final match in _panCandidateRegex.allMatches(text)) {
+      final leadingDigits = match
+          .group(1)!
+          .replaceAll(RegExp(r'[-\s]'), '')
+          .split(RegExp(r'[*xX]'))
+          .first;
+      if (leadingDigits.length < 6) continue;
+      for (final (prefix, bankName) in _binPrefixes) {
+        if (leadingDigits.startsWith(prefix)) {
+          return bankName;
+        }
+      }
+    }
+    return null;
+  }
+
   /// Returns the matched canonical Iranian bank name, or `null` if no known
   /// bank signature appears in [normalizedText] or [normalizedAddress].
   static String? matchKnownBank({
@@ -210,7 +278,13 @@ abstract final class BankIdentifier {
       }
     }
 
-    // 2. Check distinctive bank sender identifiers.
+    // 2. Check Shetab card BIN (8-digit BluBank checked before 6-digit Saman).
+    final binBank = matchByCardBin(spacedText ?? normalizedText);
+    if (binBank != null) {
+      return binBank;
+    }
+
+    // 3. Check distinctive bank sender identifiers.
     for (final spec in _specs) {
       for (final token in spec.senderTokens) {
         if (normalizedAddress.contains(token)) {
@@ -231,8 +305,8 @@ abstract final class BankIdentifier {
 
   /// Resolves a canonical bank label for an SMS already classified as `'bank'`.
   ///
-  /// Falls back to a cleaned sender address so unknown/custom bank short codes
-  /// still appear distinctly in the user's bank filter.
+  /// Never returns raw numeric short codes or SMS panel prefixes as bank names;
+  /// unrecognized bank senders collapse to [kOtherBanksLabel] (`'سایر بانک‌ها'`).
   static String resolveBankName({
     required String rawBody,
     required String rawAddress,
@@ -246,11 +320,6 @@ abstract final class BankIdentifier {
       spacedText: spacedText,
       normalizedAddress: normalizedAddress,
     );
-    if (known != null) {
-      return known;
-    }
-
-    final trimmed = rawAddress.trim();
-    return trimmed.isNotEmpty ? trimmed : 'سایر بانک‌ها';
+    return known ?? kOtherBanksLabel;
   }
 }
