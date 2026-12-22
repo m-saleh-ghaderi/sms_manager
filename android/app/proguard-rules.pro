@@ -7,3 +7,4 @@
 -keep class io.flutter.plugins.** { *; }
 -keep class com.example.sms_manager.** { *; }
 -dontwarn com.google.errorprone.annotations.**
+-dontwarn com.google.android.play.core.**
