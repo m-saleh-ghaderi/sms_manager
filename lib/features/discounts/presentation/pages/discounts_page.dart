@@ -56,6 +56,7 @@ class _DiscountsPageState extends State<DiscountsPage> {
   bool _onlyExpiringSoon = false;
   DiscountSortOrder _sortOrder = DiscountSortOrder.nearestExpiry;
   String _searchQuery = '';
+  late Stream<List<MessageEntity>> _discountsStream;
 
   DateTime get _now => widget.nowProvider?.call() ?? DateTime.now();
 
@@ -65,6 +66,14 @@ class _DiscountsPageState extends State<DiscountsPage> {
     _repository =
         widget.repository ?? AppDependencies.instance.messageRepository;
     _syncService = widget.syncService ?? AppDependencies.instance.syncService;
+    _refreshDiscountsStream();
+  }
+
+  void _refreshDiscountsStream() {
+    _discountsStream = _repository.watchByCategory(
+      'discount',
+      simSlot: _selectedSim,
+    );
   }
 
   @override
@@ -176,7 +185,13 @@ class _DiscountsPageState extends State<DiscountsPage> {
             ),
             tooltip: l10n.simFilterTooltip,
             initialValue: _selectedSim,
-            onSelected: (sim) => setState(() => _selectedSim = sim),
+            onSelected: (sim) {
+              if (_selectedSim == sim) return;
+              setState(() {
+                _selectedSim = sim;
+                _refreshDiscountsStream();
+              });
+            },
             itemBuilder: (context) => [
               PopupMenuItem(value: null, child: Text(l10n.allSims)),
               PopupMenuItem(value: 1, child: Text(l10n.simCard(1))),
@@ -186,11 +201,39 @@ class _DiscountsPageState extends State<DiscountsPage> {
         ],
       ),
       body: StreamBuilder<List<MessageEntity>>(
-        stream: _repository.watchByCategory(
-          'discount',
-          simSlot: _selectedSim,
-        ),
+        stream: _discountsStream,
         builder: (context, snapshot) {
+          if (snapshot.hasError && !snapshot.hasData) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 44,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.dbReadErrorTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => setState(_refreshDiscountsStream),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(l10n.retry),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           if (snapshot.connectionState == ConnectionState.waiting &&
               !snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());

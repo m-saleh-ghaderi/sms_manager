@@ -51,6 +51,7 @@ class _ContactsPageState extends State<ContactsPage> {
   String _searchQuery = '';
   bool _isSyncing = false;
   Map<String, String> _contactNames = const {};
+  late Stream<List<MessageEntity>> _contactsStream;
 
   @override
   void initState() {
@@ -61,6 +62,7 @@ class _ContactsPageState extends State<ContactsPage> {
     _contactsSource =
         widget.contactsSource ?? AppDependencies.instance.contactsSource;
     _simFilter = widget.initialSimFilter;
+    _refreshContactsStream();
 
     if (widget.contactNamesOverride != null) {
       _contactNames = widget.contactNamesOverride!;
@@ -68,6 +70,21 @@ class _ContactsPageState extends State<ContactsPage> {
       _loadContactNames();
       _syncConversations();
     }
+  }
+
+  void _refreshContactsStream() {
+    _contactsStream = _repository.watchByCategory(
+      'contacts',
+      simSlot: _simFilter,
+    );
+  }
+
+  void _selectSim(int? sim) {
+    if (_simFilter == sim) return;
+    setState(() {
+      _simFilter = sim;
+      _refreshContactsStream();
+    });
   }
 
   @override
@@ -180,7 +197,13 @@ class _ContactsPageState extends State<ContactsPage> {
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRouter.homePath);
+            }
+          },
         ),
         actions: [
           if (AppFeatureFlags.enableDebugSmsSeeders)
@@ -213,8 +236,39 @@ class _ContactsPageState extends State<ContactsPage> {
         ],
       ),
       body: StreamBuilder<List<MessageEntity>>(
-        stream: _repository.watchByCategory('contacts', simSlot: _simFilter),
+        stream: _contactsStream,
         builder: (context, snapshot) {
+          if (snapshot.hasError && !snapshot.hasData) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 44,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      l10n.dbReadErrorTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => setState(_refreshContactsStream),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(l10n.retry),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           final messages = snapshot.data ?? const <MessageEntity>[];
           final conversations = buildContactConversations(
             messages: messages,
@@ -260,21 +314,21 @@ class _ContactsPageState extends State<ContactsPage> {
                       FilterChip(
                         label: Text(l10n.allMessagesChip),
                         selected: _simFilter == null,
-                        onSelected: (_) => setState(() => _simFilter = null),
+                        onSelected: (_) => _selectSim(null),
                       ),
                       const SizedBox(width: 8),
                       FilterChip(
                         avatar: const Icon(Icons.sim_card_outlined, size: 16),
                         label: Text(l10n.simCard(1)),
                         selected: _simFilter == 1,
-                        onSelected: (_) => setState(() => _simFilter = 1),
+                        onSelected: (_) => _selectSim(1),
                       ),
                       const SizedBox(width: 8),
                       FilterChip(
                         avatar: const Icon(Icons.sim_card_outlined, size: 16),
                         label: Text(l10n.simCard(2)),
                         selected: _simFilter == 2,
-                        onSelected: (_) => setState(() => _simFilter = 2),
+                        onSelected: (_) => _selectSim(2),
                       ),
                       const SizedBox(width: 12),
                       Container(

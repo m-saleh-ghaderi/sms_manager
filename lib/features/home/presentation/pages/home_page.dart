@@ -44,6 +44,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   int? _selectedSim;
   bool _isSyncing = false;
   bool _isEditingOrder = false;
+  late Stream<Map<String, CategoryCount>> _countsStream;
 
   @override
   void initState() {
@@ -58,7 +59,20 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (!_orderService.isLoaded) {
       _loadCategoryOrder();
     }
+    _refreshCountsStream();
     _syncInbox();
+  }
+
+  void _refreshCountsStream() {
+    _countsStream = _repository.watchCategoryCounts(simSlot: _selectedSim);
+  }
+
+  void _selectSim(int? sim) {
+    if (_selectedSim == sim) return;
+    setState(() {
+      _selectedSim = sim;
+      _refreshCountsStream();
+    });
   }
 
   Future<void> _loadCategoryOrder() async {
@@ -125,7 +139,14 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     final semantic = context.semanticColors;
     final l10n = context.l10n;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isEditingOrder,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _isEditingOrder) {
+          setState(() => _isEditingOrder = false);
+        }
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(l10n.appName),
         actions: [
@@ -158,8 +179,39 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       ),
       body: SafeArea(
         child: StreamBuilder<Map<String, CategoryCount>>(
-          stream: _repository.watchCategoryCounts(simSlot: _selectedSim),
+          stream: _countsStream,
           builder: (context, snapshot) {
+            if (snapshot.hasError && !snapshot.hasData) {
+              return Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.error_outline_rounded,
+                        size: 44,
+                        color: theme.colorScheme.error,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        l10n.dbReadErrorTitle,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: () => setState(_refreshCountsStream),
+                        icon: const Icon(Icons.refresh),
+                        label: Text(l10n.retry),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
             final counts = snapshot.data ?? const <String, CategoryCount>{};
             var totalMessages = 0;
             var totalUnread = 0;
@@ -228,19 +280,19 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
                               _HomeSimPill(
                                 label: l10n.allSims,
                                 selected: _selectedSim == null,
-                                onTap: () => setState(() => _selectedSim = null),
+                                onTap: () => _selectSim(null),
                               ),
                               const SizedBox(width: 8),
                               _HomeSimPill(
                                 label: l10n.simCard(1),
                                 selected: _selectedSim == 1,
-                                onTap: () => setState(() => _selectedSim = 1),
+                                onTap: () => _selectSim(1),
                               ),
                               const SizedBox(width: 8),
                               _HomeSimPill(
                                 label: l10n.simCard(2),
                                 selected: _selectedSim == 2,
-                                onTap: () => setState(() => _selectedSim = 2),
+                                onTap: () => _selectSim(2),
                               ),
                             ],
                           ),
@@ -302,6 +354,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           },
         ),
       ),
+    ),
     );
   }
 }

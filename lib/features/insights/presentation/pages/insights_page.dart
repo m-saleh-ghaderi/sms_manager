@@ -59,6 +59,15 @@ class _InsightsPageState extends State<InsightsPage> {
   int? _selectedSim;
   JalaliDate? _customStart;
   JalaliDate? _customEnd;
+  late Stream<List<String>> _banksStream;
+  Stream<List<MessageEntity>>? _balancesStream;
+  int? _cachedBalancesSim;
+  String? _cachedBalancesBank;
+  Stream<List<MessageEntity>>? _txStream;
+  int? _cachedTxSim;
+  String? _cachedTxBank;
+  DateTime? _cachedTxStart;
+  DateTime? _cachedTxEnd;
 
   @override
   void initState() {
@@ -66,8 +75,59 @@ class _InsightsPageState extends State<InsightsPage> {
     _repository =
         widget.repository ?? AppDependencies.instance.messageRepository;
     _syncService = widget.syncService ?? AppDependencies.instance.syncService;
+    _refreshBanksStream();
     _syncService.backfillBankMetadata();
     _syncService.refreshHistorySyncState();
+  }
+
+  void _refreshBanksStream() {
+    _banksStream = _repository.watchDistinctBanks(
+      simSlot: _selectedSim,
+      onlyWithFinancialData: true,
+    );
+  }
+
+  Stream<List<MessageEntity>> _getBalancesStream(String? effectiveBank) {
+    if (_balancesStream == null ||
+        _cachedBalancesSim != _selectedSim ||
+        _cachedBalancesBank != effectiveBank) {
+      _cachedBalancesSim = _selectedSim;
+      _cachedBalancesBank = effectiveBank;
+      _balancesStream = _repository.watchBankBalanceMessages(
+        simSlot: _selectedSim,
+        bankName: effectiveBank,
+      );
+    }
+    return _balancesStream!;
+  }
+
+  Stream<List<MessageEntity>> _getTxStream(
+    String? effectiveBank,
+    InsightsDateRange dateRange,
+  ) {
+    if (_txStream == null ||
+        _cachedTxSim != _selectedSim ||
+        _cachedTxBank != effectiveBank ||
+        _cachedTxStart != dateRange.start ||
+        _cachedTxEnd != dateRange.end) {
+      _cachedTxSim = _selectedSim;
+      _cachedTxBank = effectiveBank;
+      _cachedTxStart = dateRange.start;
+      _cachedTxEnd = dateRange.end;
+      _txStream = _repository.watchBankTransactions(
+        simSlot: _selectedSim,
+        bankName: effectiveBank,
+        startDate: dateRange.start,
+        endDate: dateRange.end,
+      );
+    }
+    return _txStream!;
+  }
+
+  void _resetAllStreams() {
+    _refreshBanksStream();
+    _balancesStream = null;
+    _txStream = null;
   }
 
   Future<void> _loadOlderThanOneYear() async {
@@ -156,7 +216,13 @@ class _InsightsPageState extends State<InsightsPage> {
             ),
             tooltip: context.l10n.simFilterTooltip,
             initialValue: _selectedSim,
-            onSelected: (sim) => setState(() => _selectedSim = sim),
+            onSelected: (sim) {
+              if (_selectedSim == sim) return;
+              setState(() {
+                _selectedSim = sim;
+                _refreshBanksStream();
+              });
+            },
             itemBuilder: (context) => [
               PopupMenuItem(value: null, child: Text(context.l10n.allSims)),
               PopupMenuItem(value: 1, child: Text(context.l10n.simCard(1))),
@@ -166,11 +232,39 @@ class _InsightsPageState extends State<InsightsPage> {
         ],
       ),
       body: StreamBuilder<List<String>>(
-        stream: _repository.watchDistinctBanks(
-          simSlot: _selectedSim,
-          onlyWithFinancialData: true,
-        ),
+        stream: _banksStream,
         builder: (context, banksSnapshot) {
+          if (banksSnapshot.hasError && !banksSnapshot.hasData) {
+            return Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.error_outline_rounded,
+                      size: 44,
+                      color: theme.colorScheme.error,
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      context.l10n.dbReadErrorTitle,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                    const SizedBox(height: 12),
+                    FilledButton.icon(
+                      onPressed: () => setState(_resetAllStreams),
+                      icon: const Icon(Icons.refresh),
+                      label: Text(context.l10n.retry),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }
           final availableBanks = banksSnapshot.data ?? const <String>[];
           final effectiveBank =
               _selectedBank != null && availableBanks.contains(_selectedBank)
@@ -178,23 +272,46 @@ class _InsightsPageState extends State<InsightsPage> {
                   : null;
 
           return StreamBuilder<List<MessageEntity>>(
-            stream: _repository.watchBankBalanceMessages(
-              simSlot: _selectedSim,
-              bankName: effectiveBank,
-            ),
+            stream: _getBalancesStream(effectiveBank),
             builder: (context, balanceSnapshot) {
               final balanceMessages =
                   balanceSnapshot.data ?? const <MessageEntity>[];
               final portfolio = _balanceCalculator.compute(balanceMessages);
 
               return StreamBuilder<List<MessageEntity>>(
-                stream: _repository.watchBankTransactions(
-                  simSlot: _selectedSim,
-                  bankName: effectiveBank,
-                  startDate: dateRange.start,
-                  endDate: dateRange.end,
-                ),
+                stream: _getTxStream(effectiveBank, dateRange),
                 builder: (context, txSnapshot) {
+                  if (txSnapshot.hasError && !txSnapshot.hasData) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.error_outline_rounded,
+                              size: 44,
+                              color: theme.colorScheme.error,
+                            ),
+                            const SizedBox(height: 10),
+                            Text(
+                              context.l10n.dbReadErrorTitle,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              onPressed: () => setState(_resetAllStreams),
+                              icon: const Icon(Icons.refresh),
+                              label: Text(context.l10n.retry),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
                   if (txSnapshot.connectionState == ConnectionState.waiting &&
                       !txSnapshot.hasData) {
                     return const Center(child: CircularProgressIndicator());

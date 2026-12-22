@@ -100,6 +100,7 @@ void main() {
           home: Scaffold(
             body: CategoryGrid(
               categories: categories,
+              isEditingOrder: true,
               onReorder: (oldIndex, newIndex) {
                 movedFrom = oldIndex;
                 movedTo = newIndex;

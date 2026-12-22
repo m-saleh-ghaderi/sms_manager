@@ -43,6 +43,10 @@ class BiometricLockController extends ChangeNotifier {
   static const String scopeKey = 'biometric_lock_scope_v1';
   static const String pinSaltKey = 'biometric_pin_salt_v1';
   static const String pinHashKey = 'biometric_pin_hash_v1';
+  static const String pinFailedAttemptsKey = 'biometric_pin_failed_attempts_v1';
+  static const String pinLockoutUntilKey = 'biometric_pin_lockout_until_v1';
+  static const int maxPinAttemptsBeforeLockout = 5;
+  static const Duration pinLockoutDuration = Duration(seconds: 30);
 
   final IBiometricAuthService _authService;
   final Future<SharedPreferences> Function() _preferencesProvider;
@@ -52,11 +56,22 @@ class BiometricLockController extends ChangeNotifier {
   BiometricLockScope _scope;
   String? _pinSalt;
   String? _pinHash;
+  int _pinFailedAttempts = 0;
+  DateTime? _pinLockoutUntil;
   bool _sessionUnlocked = false;
   bool _loadFailed = false;
 
   bool get isEnabled => _isEnabled;
   BiometricLockScope get scope => _scope;
+  int get pinFailedAttempts => _pinFailedAttempts;
+  bool get isPinLockedOut =>
+      _pinLockoutUntil != null && DateTime.now().isBefore(_pinLockoutUntil!);
+  Duration get pinLockoutRemaining {
+    final until = _pinLockoutUntil;
+    if (until == null) return Duration.zero;
+    final diff = until.difference(DateTime.now());
+    return diff.isNegative ? Duration.zero : diff;
+  }
   bool get hasFallbackPin =>
       _pinSalt != null &&
       _pinSalt!.isNotEmpty &&
@@ -83,16 +98,25 @@ class BiometricLockController extends ChangeNotifier {
       final scope = _parseScope(prefs.getString(scopeKey));
       final salt = prefs.getString(pinSaltKey);
       final hash = prefs.getString(pinHashKey);
+      final failedAttempts = prefs.getInt(pinFailedAttemptsKey) ?? 0;
+      final lockoutMs = prefs.getInt(pinLockoutUntilKey);
+      final lockoutUntil = lockoutMs != null
+          ? DateTime.fromMillisecondsSinceEpoch(lockoutMs)
+          : null;
 
       final changed = enabled != _isEnabled ||
           scope != _scope ||
           salt != _pinSalt ||
           hash != _pinHash ||
+          failedAttempts != _pinFailedAttempts ||
+          lockoutUntil != _pinLockoutUntil ||
           _loadFailed;
       _isEnabled = enabled;
       _scope = scope;
       _pinSalt = salt;
       _pinHash = hash;
+      _pinFailedAttempts = failedAttempts;
+      _pinLockoutUntil = lockoutUntil;
       _loadFailed = false;
       if (changed) notifyListeners();
     } catch (_) {
@@ -126,16 +150,55 @@ class BiometricLockController extends ChangeNotifier {
     return result;
   }
 
-  /// Verifies the offline 4-digit backup [pin].
+  /// Verifies the offline 4-digit backup [pin] with brute-force lockout
+  /// (5 failed attempts -> 30-second cooldown).
   bool verifyFallbackPin(String pin, {bool unlockOnSuccess = false}) {
+    if (isPinLockedOut) return false;
     final salt = _pinSalt;
     final hash = _pinHash;
     if (salt == null || hash == null) return false;
     final ok = PinHasher.verifyPin(pin, salt, hash);
-    if (ok && unlockOnSuccess) {
-      unlockSession();
+    if (ok) {
+      _resetPinLockout();
+      if (unlockOnSuccess) {
+        unlockSession();
+      }
+      return true;
     }
-    return ok;
+
+    _pinFailedAttempts++;
+    if (_pinFailedAttempts >= maxPinAttemptsBeforeLockout) {
+      _pinLockoutUntil = DateTime.now().add(pinLockoutDuration);
+      _pinFailedAttempts = 0;
+    }
+    _persistPinLockoutState();
+    notifyListeners();
+    return false;
+  }
+
+  void _resetPinLockout() {
+    if (_pinFailedAttempts == 0 && _pinLockoutUntil == null) return;
+    _pinFailedAttempts = 0;
+    _pinLockoutUntil = null;
+    _persistPinLockoutState();
+    notifyListeners();
+  }
+
+  Future<void> _persistPinLockoutState() async {
+    try {
+      final prefs = _prefs ??= await _preferencesProvider();
+      await prefs.setInt(pinFailedAttemptsKey, _pinFailedAttempts);
+      if (_pinLockoutUntil != null) {
+        await prefs.setInt(
+          pinLockoutUntilKey,
+          _pinLockoutUntil!.millisecondsSinceEpoch,
+        );
+      } else {
+        await prefs.remove(pinLockoutUntilKey);
+      }
+    } catch (_) {
+      // Keep in-memory rate limit active even if prefs write fails.
+    }
   }
 
   /// Stores a salted digest of [pin] locally as backup authentication.

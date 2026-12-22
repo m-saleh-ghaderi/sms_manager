@@ -44,7 +44,7 @@ class CategoryGrid extends StatelessWidget {
           physics: const AlwaysScrollableScrollPhysics(
             parent: BouncingScrollPhysics(),
           ),
-          dragEnabled: onReorder != null,
+          dragEnabled: isEditingOrder && onReorder != null,
           onReorder: onReorder ?? (_, _) {},
           onDragStart: (_) => HapticFeedback.mediumImpact(),
           dragWidgetBuilderV2: DragWidgetBuilderV2(

@@ -44,7 +44,8 @@ class SettingsPage extends StatefulWidget {
   State<SettingsPage> createState() => _SettingsPageState();
 }
 
-class _SettingsPageState extends State<SettingsPage> {
+class _SettingsPageState extends State<SettingsPage>
+    with WidgetsBindingObserver {
   late final ThemeController _themeController;
   late final LocaleController _localeController;
   late final BiometricLockController _biometricController;
@@ -53,10 +54,12 @@ class _SettingsPageState extends State<SettingsPage> {
   late final CustomRulesController _customRulesController;
   bool _securityBusy = false;
   bool _notificationBusy = false;
+  bool _awaitingNotificationSettingsReturn = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _themeController =
         widget.themeController ?? AppDependencies.instance.themeController;
     _localeController =
@@ -69,6 +72,39 @@ class _SettingsPageState extends State<SettingsPage> {
         widget.permissionService ?? const PermissionService();
     _customRulesController = widget.customRulesController ??
         AppDependencies.instance.customRulesController;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _awaitingNotificationSettingsReturn) {
+      _awaitingNotificationSettingsReturn = false;
+      _recheckNotificationPermissionAfterSettings();
+    }
+  }
+
+  Future<void> _recheckNotificationPermissionAfterSettings() async {
+    if (_notificationBusy || _notificationsController.isEnabled) return;
+    _notificationBusy = true;
+    try {
+      final status = await _permissionService.requestNotificationPermission();
+      if (!mounted) return;
+      if (status == AppPermissionStatus.granted) {
+        await _notificationsController.setEnabled(true);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(context.l10n.notificationsEnabledNotice)),
+        );
+      }
+    } finally {
+      _notificationBusy = false;
+    }
   }
 
   IconData _themeModeIcon(ThemeMode mode) {
@@ -247,7 +283,10 @@ class _SettingsPageState extends State<SettingsPage> {
               content: Text(l10n.notificationsPermissionPermanentlyDenied),
               action: SnackBarAction(
                 label: l10n.openAppSettings,
-                onPressed: _permissionService.openAppSettingsScreen,
+                onPressed: () {
+                  _awaitingNotificationSettingsReturn = true;
+                  _permissionService.openAppSettingsScreen();
+                },
               ),
             ),
           );
@@ -297,81 +336,87 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Future<void> _showLockScopeSheet() async {
-    final selected = await showModalBottomSheet<BiometricLockScope>(
-      context: context,
-      useRootNavigator: true,
-      builder: (sheetContext) {
-        final theme = Theme.of(sheetContext);
-        final l10n = sheetContext.l10n;
-        final currentScope = _biometricController.scope;
+    if (_securityBusy) return;
+    _securityBusy = true;
+    try {
+      final selected = await showModalBottomSheet<BiometricLockScope>(
+        context: context,
+        useRootNavigator: true,
+        builder: (sheetContext) {
+          final theme = Theme.of(sheetContext);
+          final l10n = sheetContext.l10n;
+          final currentScope = _biometricController.scope;
 
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
+          return SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  l10n.chooseLockScopeTitle,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                  const SizedBox(height: 16),
+                  Text(
+                    l10n.chooseLockScopeTitle,
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                _PreferenceOptionTile(
-                  title: l10n.lockScopeFinancialTitle,
-                  subtitle: l10n.lockScopeFinancialSubtitle,
-                  icon: Icons.account_balance_outlined,
-                  selected: currentScope == BiometricLockScope.financialOnly,
-                  onTap: () => Navigator.of(sheetContext)
-                      .pop(BiometricLockScope.financialOnly),
-                ),
-                _PreferenceOptionTile(
-                  title: l10n.lockScopeFullAppTitle,
-                  subtitle: l10n.lockScopeFullAppSubtitle,
-                  icon: Icons.phonelink_lock_rounded,
-                  selected: currentScope == BiometricLockScope.fullApp,
-                  onTap: () => Navigator.of(sheetContext)
-                      .pop(BiometricLockScope.fullApp),
-                ),
-              ],
+                  const SizedBox(height: 8),
+                  _PreferenceOptionTile(
+                    title: l10n.lockScopeFinancialTitle,
+                    subtitle: l10n.lockScopeFinancialSubtitle,
+                    icon: Icons.account_balance_outlined,
+                    selected: currentScope == BiometricLockScope.financialOnly,
+                    onTap: () => Navigator.of(sheetContext)
+                        .pop(BiometricLockScope.financialOnly),
+                  ),
+                  _PreferenceOptionTile(
+                    title: l10n.lockScopeFullAppTitle,
+                    subtitle: l10n.lockScopeFullAppSubtitle,
+                    icon: Icons.phonelink_lock_rounded,
+                    selected: currentScope == BiometricLockScope.fullApp,
+                    onTap: () => Navigator.of(sheetContext)
+                        .pop(BiometricLockScope.fullApp),
+                  ),
+                ],
+              ),
             ),
-          ),
-        );
-      },
-    );
-
-    if (!mounted || selected == null || selected == _biometricController.scope) {
-      return;
-    }
-
-    if (_biometricController.isEnabled) {
-      final verified = await verifySecurityForSettingsChange(
-        context: context,
-        lockController: _biometricController,
+          );
+        },
       );
-      if (!mounted) return;
-      if (!verified) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.authRequiredCancelled)),
-        );
+
+      if (!mounted || selected == null || selected == _biometricController.scope) {
         return;
       }
-    }
 
-    await _biometricController.setScope(selected);
+      if (_biometricController.isEnabled) {
+        final verified = await verifySecurityForSettingsChange(
+          context: context,
+          lockController: _biometricController,
+        );
+        if (!mounted) return;
+        if (!verified) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.authRequiredCancelled)),
+          );
+          return;
+        }
+      }
+
+      await _biometricController.setScope(selected);
+    } finally {
+      _securityBusy = false;
+    }
   }
 
   Future<void> _handleBackupPinTap() async {

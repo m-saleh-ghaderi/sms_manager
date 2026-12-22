@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/utils/jalali_date.dart';
@@ -55,6 +56,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
   String _searchQuery = '';
   int? _simFilter;
   late Stream<List<MessageEntity>> _conversationStream;
+  int? _lastReadMarkMaxSmsId;
+  bool _isMarkingRead = false;
 
   String get _resolvedTitle {
     final name = widget.displayName?.trim() ?? '';
@@ -84,6 +87,29 @@ class _ContactChatPageState extends State<ContactChatPage> {
       simSlot: _simFilter,
       searchQuery: _searchQuery,
     );
+  }
+
+  void _scheduleMarkRead(List<MessageEntity> messages) {
+    final unreadIncoming = messages.where((m) => !m.isRead && !m.isOutgoing);
+    if (unreadIncoming.isEmpty) return;
+    final maxUnreadId = unreadIncoming
+        .map((m) => m.smsId)
+        .reduce((a, b) => a > b ? a : b);
+    if (_isMarkingRead || _lastReadMarkMaxSmsId == maxUnreadId) return;
+    _lastReadMarkMaxSmsId = maxUnreadId;
+    _isMarkingRead = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        await _repository.markConversationAsRead(widget.normalizedAddress);
+      } catch (_) {
+        // Leave state retryable on next emission if DB write fails transiently.
+        if (_lastReadMarkMaxSmsId == maxUnreadId) {
+          _lastReadMarkMaxSmsId = null;
+        }
+      } finally {
+        _isMarkingRead = false;
+      }
+    });
   }
 
   @override
@@ -350,7 +376,13 @@ class _ContactChatPageState extends State<ContactChatPage> {
         centerTitle: false,
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRouter.homePath);
+            }
+          },
         ),
         titleSpacing: 0,
         title: Row(
@@ -516,6 +548,38 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   return const Center(child: CircularProgressIndicator());
                 }
 
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 40,
+                            color: theme.colorScheme.error,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            l10n.dbReadErrorTitle,
+                            style: theme.textTheme.titleSmall?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: () => setState(_refreshStream),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(l10n.retry),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
                 final messages = snapshot.data ?? const <MessageEntity>[];
                 if (messages.isEmpty) {
                   return Center(
@@ -530,10 +594,8 @@ class _ContactChatPageState extends State<ContactChatPage> {
                   );
                 }
 
-                // Mark newly arrived incoming messages as read if present.
-                if (messages.any((m) => !m.isRead && !m.isOutgoing)) {
-                  _repository.markConversationAsRead(widget.normalizedAddress);
-                }
+                // Schedule DB mark-as-read safely outside build().
+                _scheduleMarkRead(messages);
 
                 final reversed = messages.reversed.toList();
 

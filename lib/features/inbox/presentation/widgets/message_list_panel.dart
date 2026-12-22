@@ -18,6 +18,7 @@ class MessageListPanel extends StatefulWidget {
     super.key,
     required this.repository,
     required this.streamFactory,
+    this.streamKey,
     this.initialSimFilter,
     this.emptyTitle,
     this.emptySubtitle,
@@ -37,6 +38,7 @@ class MessageListPanel extends StatefulWidget {
     int? simFilter,
     String searchQuery,
   ) streamFactory;
+  final Object? streamKey;
   final int? initialSimFilter;
   final String? emptyTitle;
   final String? emptySubtitle;
@@ -62,11 +64,43 @@ class _MessageListPanelState extends State<MessageListPanel> {
   late int? _simFilter;
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
+  late Stream<List<MessageEntity>> _stream;
 
   @override
   void initState() {
     super.initState();
     _simFilter = widget.initialSimFilter;
+    _refreshStream();
+  }
+
+  @override
+  void didUpdateWidget(covariant MessageListPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.streamKey != widget.streamKey ||
+        oldWidget.repository != widget.repository) {
+      _refreshStream();
+    }
+  }
+
+  void _refreshStream() {
+    _stream = widget.streamFactory(_simFilter, _searchQuery);
+  }
+
+  void _updateSearchQuery(String query) {
+    if (_searchQuery == query) return;
+    setState(() {
+      _searchQuery = query;
+      _refreshStream();
+    });
+  }
+
+  void _updateSimFilter(int? sim) {
+    if (_simFilter == sim) return;
+    setState(() {
+      _simFilter = sim;
+      _refreshStream();
+    });
+    widget.onSimChanged?.call(sim);
   }
 
   @override
@@ -80,10 +114,8 @@ class _MessageListPanelState extends State<MessageListPanel> {
     final theme = Theme.of(context);
     final semantic = context.semanticColors;
     final l10n = context.l10n;
-    final stream = widget.streamFactory(_simFilter, _searchQuery);
-
     return StreamBuilder<List<MessageEntity>>(
-      stream: stream,
+      stream: _stream,
       builder: (context, snapshot) {
         final rawMessages = snapshot.data ?? const <MessageEntity>[];
         final messages = widget.messageFilter == null
@@ -107,12 +139,12 @@ class _MessageListPanelState extends State<MessageListPanel> {
                           icon: const Icon(Icons.clear_rounded, size: 18),
                           onPressed: () {
                             _searchController.clear();
-                            setState(() => _searchQuery = '');
+                            _updateSearchQuery('');
                           },
                         )
                       : null,
                 ),
-                onChanged: (val) => setState(() => _searchQuery = val.trim()),
+                onChanged: (val) => _updateSearchQuery(val.trim()),
               ),
             ),
 
@@ -130,30 +162,21 @@ class _MessageListPanelState extends State<MessageListPanel> {
                     FilterChip(
                       label: Text(l10n.allMessagesChip),
                       selected: _simFilter == null,
-                      onSelected: (_) {
-                        setState(() => _simFilter = null);
-                        widget.onSimChanged?.call(null);
-                      },
+                      onSelected: (_) => _updateSimFilter(null),
                     ),
                     const SizedBox(width: 8),
                     FilterChip(
                       avatar: const Icon(Icons.sim_card_outlined, size: 16),
                       label: Text(l10n.simCard(1)),
                       selected: _simFilter == 1,
-                      onSelected: (_) {
-                        setState(() => _simFilter = 1);
-                        widget.onSimChanged?.call(1);
-                      },
+                      onSelected: (_) => _updateSimFilter(1),
                     ),
                     const SizedBox(width: 8),
                     FilterChip(
                       avatar: const Icon(Icons.sim_card_outlined, size: 16),
                       label: Text(l10n.simCard(2)),
                       selected: _simFilter == 2,
-                      onSelected: (_) {
-                        setState(() => _simFilter = 2);
-                        widget.onSimChanged?.call(2);
-                      },
+                      onSelected: (_) => _updateSimFilter(2),
                     ),
                     const SizedBox(width: 12),
                     Container(

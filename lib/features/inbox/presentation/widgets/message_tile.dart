@@ -6,7 +6,6 @@ import '../../../../core/localization/app_localizations.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../core/theme/app_text_styles.dart';
 import '../../../../core/theme/bank_colors.dart';
-import '../../../../core/utils/jalali_date.dart';
 import '../../../../core/utils/otp_extractor.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
 import '../../../../domain/entities/category_info.dart';
@@ -36,14 +35,6 @@ class MessageTile extends StatelessWidget {
   final bool isDimmed;
   final Widget? statusBadge;
   final bool showCategoryBadge;
-
-  static String formatDateTime(DateTime dt, {bool isPersian = true}) {
-    final j = JalaliDate.fromDateTime(dt).formatNumeric(persianDigits: isPersian);
-    final hour = dt.hour.toString().padLeft(2, '0');
-    final minute = dt.minute.toString().padLeft(2, '0');
-    final formatted = '$j  $hour:$minute';
-    return isPersian ? AppLocalizations.fa.digits(formatted) : formatted;
-  }
 
   CategoryInfo _resolveCategory() {
     return AppConstants.mockCategories.firstWhere(

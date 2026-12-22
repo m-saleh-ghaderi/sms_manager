@@ -32,8 +32,9 @@ class SplashPage extends StatefulWidget {
   State<SplashPage> createState() => _SplashPageState();
 }
 
-class _SplashPageState extends State<SplashPage> {
+class _SplashPageState extends State<SplashPage> with WidgetsBindingObserver {
   _SplashStatus _status = _SplashStatus.initializing;
+  bool _isCheckingPermissions = false;
 
   bool get _hasError =>
       _status == _SplashStatus.permanentlyDenied ||
@@ -45,28 +46,50 @@ class _SplashPageState extends State<SplashPage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initAndCheckPermissions();
     });
   }
 
-  Future<void> _initAndCheckPermissions() async {
-    setState(() => _status = _SplashStatus.checking);
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
 
-    // Slight delay for smooth visual transition
-    await Future<void>.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _hasError) {
+      _initAndCheckPermissions(skipDelay: true);
+    }
+  }
 
-    final status = await widget.permissionService.requestRequiredPermissions();
-    if (!mounted) return;
+  Future<void> _initAndCheckPermissions({bool skipDelay = false}) async {
+    if (_isCheckingPermissions) return;
+    _isCheckingPermissions = true;
+    try {
+      setState(() => _status = _SplashStatus.checking);
 
-    switch (status) {
-      case AppPermissionStatus.granted:
-        context.go(AppRouter.homePath);
-      case AppPermissionStatus.permanentlyDenied:
-        setState(() => _status = _SplashStatus.permanentlyDenied);
-      case AppPermissionStatus.denied:
-        setState(() => _status = _SplashStatus.denied);
+      if (!skipDelay) {
+        // Slight delay for smooth visual transition on cold launch.
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+        if (!mounted) return;
+      }
+
+      final status = await widget.permissionService.requestRequiredPermissions();
+      if (!mounted) return;
+
+      switch (status) {
+        case AppPermissionStatus.granted:
+          context.go(AppRouter.homePath);
+        case AppPermissionStatus.permanentlyDenied:
+          setState(() => _status = _SplashStatus.permanentlyDenied);
+        case AppPermissionStatus.denied:
+          setState(() => _status = _SplashStatus.denied);
+      }
+    } finally {
+      _isCheckingPermissions = false;
     }
   }
 

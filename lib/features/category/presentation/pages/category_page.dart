@@ -5,6 +5,7 @@ import '../../../../core/config/app_feature_flags.dart';
 import '../../../../core/constants/app_constants.dart';
 import '../../../../core/di/app_dependencies.dart';
 import '../../../../core/localization/app_localizations.dart';
+import '../../../../core/router/app_router.dart';
 import '../../../../core/theme/app_semantic_colors.dart';
 import '../../../../core/utils/debug_discount_sms_seeder.dart';
 import '../../../../core/widgets/bank_filter_strip.dart';
@@ -52,6 +53,7 @@ class _CategoryPageState extends State<CategoryPage> {
   DiscountFilter _discountFilter = DiscountFilter.all;
   final Map<int, ({int bodyHash, DateTime date, DiscountExpiryInfo info})>
       _expiryCache = {};
+  Stream<List<String>>? _banksStream;
 
   DateTime get _now => widget.nowProvider?.call() ?? DateTime.now();
 
@@ -63,8 +65,13 @@ class _CategoryPageState extends State<CategoryPage> {
     _syncService = widget.syncService ?? AppDependencies.instance.syncService;
     _simFilter = widget.initialSimFilter;
     if (widget.categoryId == 'bank') {
+      _refreshBanksStream();
       _syncService.backfillBankMetadata();
     }
+  }
+
+  void _refreshBanksStream() {
+    _banksStream = _repository.watchDistinctBanks(simSlot: _simFilter);
   }
 
   DiscountExpiryInfo _expiryFor(MessageEntity message) {
@@ -174,7 +181,15 @@ class _CategoryPageState extends State<CategoryPage> {
         initialSimFilter: widget.initialSimFilter,
         emptyTitle: _emptyTitleFor(l10n, categoryTitle, effectiveBank),
         emptySubtitle: _emptyMessageForCategory(l10n, widget.categoryId),
-        onSimChanged: (sim) => setState(() => _simFilter = sim),
+        onSimChanged: (sim) {
+          if (_simFilter == sim) return;
+          setState(() {
+            _simFilter = sim;
+            if (widget.categoryId == 'bank') {
+              _refreshBanksStream();
+            }
+          });
+        },
         onRefresh: _syncService.syncInbox,
         showCategoryBadges: widget.categoryId == 'starred',
         extraFilterBar: isBankCategory && banks != null && banks.isNotEmpty
@@ -227,6 +242,7 @@ class _CategoryPageState extends State<CategoryPage> {
         tileStatusBadgeBuilder: isDiscountCategory
             ? (_, message) => _discountBadgeFor(message)
             : null,
+        streamKey: (widget.categoryId, effectiveBank),
         streamFactory: (sim, query) => _repository.watchByCategory(
           widget.categoryId,
           simSlot: sim,
@@ -263,7 +279,13 @@ class _CategoryPageState extends State<CategoryPage> {
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => context.pop(),
+          onPressed: () {
+            if (context.canPop()) {
+              context.pop();
+            } else {
+              context.go(AppRouter.homePath);
+            }
+          },
         ),
         actions: [
           if (AppFeatureFlags.enableDebugSmsSeeders && isDiscountCategory)
@@ -286,8 +308,39 @@ class _CategoryPageState extends State<CategoryPage> {
       ),
       body: isBankCategory
           ? StreamBuilder<List<String>>(
-              stream: _repository.watchDistinctBanks(simSlot: _simFilter),
+              stream: _banksStream,
               builder: (context, banksSnapshot) {
+                if (banksSnapshot.hasError && !banksSnapshot.hasData) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.error_outline_rounded,
+                            size: 44,
+                            color: theme.colorScheme.error,
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            l10n.dbReadErrorTitle,
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          FilledButton.icon(
+                            onPressed: () => setState(_refreshBanksStream),
+                            icon: const Icon(Icons.refresh),
+                            label: Text(l10n.retry),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
                 final banks = banksSnapshot.data ?? const <String>[];
                 final effectiveBank =
                     _selectedBank != null && banks.contains(_selectedBank)

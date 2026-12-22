@@ -92,10 +92,13 @@ class _ReclassifyDialogState extends State<_ReclassifyDialog> {
     final hasPendingUpdates =
         preview != null && (preview.movedCount > 0 || preview.metadataUpdatedCount > 0);
 
-    return AlertDialog(
-      title: Text(l10n.reclassifyDialogTitle),
-      content: SizedBox(
-        width: 340,
+    return PopScope(
+      canPop: !_executing,
+      child: AlertDialog(
+        title: Text(l10n.reclassifyDialogTitle),
+        content: SingleChildScrollView(
+          child: SizedBox(
+            width: 340,
         child: _loadingPreview
             ? Column(
                 mainAxisSize: MainAxisSize.min,
@@ -166,6 +169,7 @@ class _ReclassifyDialogState extends State<_ReclassifyDialog> {
                       ],
                     ],
                   ),
+        ),
       ),
       actions: [
         TextButton(
@@ -185,6 +189,7 @@ class _ReclassifyDialogState extends State<_ReclassifyDialog> {
                 : Text(l10n.reclassifyExecuteButton),
           ),
       ],
+      ),
     );
   }
 }

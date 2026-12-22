@@ -14,11 +14,30 @@ abstract final class PinHasher {
     return bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
   }
 
-  /// Normalizes digits (Persian/Arabic -> ASCII) and derives a 256-bit hex digest
-  /// bound to [salt] through iterated mixing rounds.
+  static const String _v2Prefix = 'v2:';
+  static const int _v1Rounds = 512;
+  static const int _v2Rounds = 4096;
+
+  /// Normalizes digits (Persian/Arabic -> ASCII) and derives a hardened salted
+  /// `v2:` 256-bit hex digest bound to [salt].
   static String hashPin(String pin, String salt) {
+    final digest = _deriveDigest(pin, salt, version: 'v2', rounds: _v2Rounds);
+    return '$_v2Prefix$digest';
+  }
+
+  /// Legacy v1 hash computation kept solely to verify pre-Phase-4 stored PINs.
+  static String hashPinLegacyV1(String pin, String salt) {
+    return _deriveDigest(pin, salt, version: 'v1', rounds: _v1Rounds);
+  }
+
+  static String _deriveDigest(
+    String pin,
+    String salt, {
+    required String version,
+    required int rounds,
+  }) {
     final normalizedPin = toEnglishDigits(pin.trim());
-    final input = utf8.encode('sms_manager.pin.v1:$salt:$normalizedPin');
+    final input = utf8.encode('sms_manager.pin.$version:$salt:$normalizedPin');
 
     var state = <int>[
       0x9E3779B9,
@@ -31,7 +50,7 @@ abstract final class PinHasher {
       0x165667B1,
     ];
 
-    for (var round = 0; round < 512; round++) {
+    for (var round = 0; round < rounds; round++) {
       for (var i = 0; i < input.length; i++) {
         final idx = (i + round) & 7;
         final next = (idx + 1) & 7;
@@ -54,9 +73,12 @@ abstract final class PinHasher {
     return state.map((w) => w.toRadixString(16).padLeft(8, '0')).join();
   }
 
-  /// Returns `true` if [pin] matches [expectedHash] for [salt] in constant time.
+  /// Returns `true` if [pin] matches [expectedHash] for [salt] in constant time
+  /// (supports both hardened `v2:` digests and legacy v1 digests).
   static bool verifyPin(String pin, String salt, String expectedHash) {
-    final candidate = hashPin(pin, salt);
+    final candidate = expectedHash.startsWith(_v2Prefix)
+        ? hashPin(pin, salt)
+        : hashPinLegacyV1(pin, salt);
     if (candidate.length != expectedHash.length) return false;
     var diff = 0;
     for (var i = 0; i < candidate.length; i++) {
