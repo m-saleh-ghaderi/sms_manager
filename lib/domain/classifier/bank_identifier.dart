@@ -130,7 +130,13 @@ abstract final class BankIdentifier {
     ),
     _BankSpec(
       canonicalName: 'بانک کشاورزی',
-      bodyPhrases: ['بانک کشاورزی', 'همراه بانک کشاورزی', 'حساب کشاورزی'],
+      bodyPhrases: [
+        'بانک کشاورزی',
+        'همراه بانک کشاورزی',
+        'حساب کشاورزی',
+        'bki.ir',
+        'bki. ir',
+      ],
       senderTokens: ['keshavarzi', 'bki'],
     ),
     _BankSpec(

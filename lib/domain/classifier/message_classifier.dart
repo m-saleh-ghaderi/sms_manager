@@ -425,9 +425,31 @@ class MessageClassifier {
     caseSensitive: false,
   );
 
-  /// Regex matching masked 16-digit PAN like `6037-****-****-4532` or `کارت 4532`
+  /// Regex for unitless labeled/action bank amounts used by Iranian banks that
+  /// omit `ریال`/`تومان` (e.g. `برداشت2,200,000`, `انتقال:27,018,000-`,
+  /// `خریداينترنتي:409,200-`, `سود سهام عدالت:10,599,733+`).
+  static final _unitlessActionAmountRegex = RegExp(
+    r'(?:واریز|واريز|(?<!قابل\s)برداشت|خرید(?:\s*اینترنتی|اینترنتی)?|خريد(?:\s*اینترنتی|اینترنتی)?|انتقال(?:\s*وجه|\s*به)?|کسر|پرداخت|مبلغ|سود(?:\s+سهام(?:\s+عدالت)?|\s+سپرده)?|variz|bardasht|deposit|withdraw|purchase)\s*[:=\-]?\s*([+-]?)\s*(\d{1,3}(?:,\d{3})+|\d{4,12})\s*([+-]?)(?![0-9,:/]|\-\d{1,2}:\d{2})',
+    caseSensitive: false,
+  );
+
+  /// Higher-confidence unitless bank-only action amounts accepted when classifying
+  /// unknown numeric senders without explicit `ریال`/`تومان` units.
+  static final _unitlessBankActionRegex = RegExp(
+    r'(?:واریز|واريز|(?<!قابل\s)برداشت|انتقال(?:\s*وجه|\s*به)?|سود(?:\s+سهام(?:\s+عدالت)?|\s+سپرده)|variz|bardasht|deposit|withdraw)\s*[:=\-]?\s*[+-]?\s*(\d{1,3}(?:,\d{3})+|\d{4,12})\s*[+-]?(?![0-9,:/]|\-\d{1,2}:\d{2})',
+    caseSensitive: false,
+  );
+
+  /// Regex for standalone signed unitless amounts (e.g. `+250,000`, `-250,000`,
+  /// `-39,913,104`, `435,000-`) used by banks without currency words or verbs.
+  /// Excludes dates/times (`051001-12:13`, `1405/9/25-8:36`) and phone numbers.
+  static final _unitlessSignedAmountRegex = RegExp(
+    r'(?:^|[\s:؛;])(?:([+-])\s*(\d{1,3}(?:,\d{3})+|\d{4,10})(?![0-9,:/.\-])|(\d{1,3}(?:,\d{3})+|\d{4,10})\s*([+-])(?=$|[\s,.;؛]))',
+  );
+
+  /// Regex matching masked 16-digit PAN like `6037-****-****-4532` or `کارت 4532` / `کارت1882*`
   static final _cardKeywordRegex = RegExp(
-    r'(?:\b\d{4,6}[-\s*]*(?:\*{2,6}|x{2,6})(?:[-\s*]*(?:\*{2,6}|x{2,6}))?[-\s*]*(\d{4})\b|(?:کارت|حساب)\s*[:=]?\s*\*?(\d{4})(?!\d|[-\s*]*[\*x]{2,}|\s*(?:ریال|ريال|تومان|تومن)))',
+    r'(?:\b\d{4,6}[-\s*]*(?:\*{2,6}|x{2,6})(?:[-\s*]*(?:\*{2,6}|x{2,6}))?[-\s*]*(\d{4})\b|(?:کارت|حساب)\s*[:=]?\s*\*?(\d{4})\*?(?!\d|[-\s*]*[\*x]{2,}|\s*(?:ریال|ريال|تومان|تومن)))',
     caseSensitive: false,
   );
 
@@ -548,6 +570,17 @@ class MessageClassifier {
     return amount;
   }
 
+  bool _hasUnitlessBankActionAmount(String text, String spacedText) {
+    return _unitlessBankActionRegex.hasMatch(text) ||
+        _unitlessBankActionRegex.hasMatch(spacedText);
+  }
+
+  static bool _isLikelyPhoneDigits(String rawDigits) {
+    if (rawDigits.contains(',')) return false;
+    return (rawDigits.startsWith('98') && rawDigits.length >= 11) ||
+        (rawDigits.startsWith('09') && rawDigits.length == 11);
+  }
+
   bool _hasPositiveAmountSignal(String text, String spacedText) {
     return _amountRegex
             .allMatches(text)
@@ -660,8 +693,10 @@ class MessageClassifier {
       }
 
       // Accept genuine short numeric-sender bank SMS (>= 2 distinct bank signals):
-      // A) Bank-specific action verb + currency amount (excludes bare retail خرید/purchase/کسر)
-      final actionPlusAmount = hasBankSpecificAction && hasAmount;
+      // A) Bank-specific action verb + currency or unitless bank amount
+      final actionPlusAmount =
+          (hasBankSpecificAction && hasAmount) ||
+              _hasUnitlessBankActionAmount(text, spacedText);
       // B) Explicit bank balance cue (مانده <digits> / موجودی حساب <digits>)
       final balanceSignal = hasStrongAccountBalance;
       // C) Masked card / account + amount, balance, or bank action
@@ -1169,6 +1204,7 @@ class MessageClassifier {
         text.contains('بستانکار') ||
         text.contains('برگشت وجه') ||
         text.contains('سود سپرده') ||
+        text.contains('سود سهام') ||
         text.contains('variz') ||
         text.contains('deposit') ||
         text.contains('credit')) {
@@ -1189,54 +1225,98 @@ class MessageClassifier {
       txType = TransactionType.debit;
     }
 
-    // Extract positive amount (never fall back to a balance-labeled match).
+    // Tier 1: Explicit currency-unit amount (`ریال` / `تومان` / `Rial` / `Toman`).
     final matches = _amountRegex
         .allMatches(text)
         .where((m) => _parsePositiveAmountDigits(m) != null)
         .toList();
-    if (matches.isEmpty) return null;
-
-    RegExpMatch? selectedMatch;
-    for (final m in matches) {
-      if (!_isPrecededByBalanceCue(text, m.start)) {
-        selectedMatch = m;
-        break;
+    if (matches.isNotEmpty) {
+      RegExpMatch? selectedMatch;
+      for (final m in matches) {
+        if (!_isPrecededByBalanceCue(text, m.start)) {
+          selectedMatch = m;
+          break;
+        }
       }
-    }
 
-    // Balance-only messages (including labels like "مانده قابل برداشت:")
-    // should populate balanceRial only, never amountRial/txType.
-    if (selectedMatch == null) {
-      return null;
-    }
-    final match = selectedMatch;
-
-    final amount = _parsePositiveAmountDigits(match);
-    if (amount == null) return null;
-
-    final signPrefix = match.group(1) ?? '';
-    final signSuffix = match.group(3) ?? '';
-
-    // Fallback direction from inline +/- sign (e.g. Bank Melli `2,500,000- ریال`)
-    if (txType == null) {
-      if (signPrefix == '-' || signSuffix == '-') {
-        txType = TransactionType.debit;
-      } else if (signPrefix == '+' || signSuffix == '+') {
-        txType = TransactionType.credit;
+      // Balance-only messages (including labels like "مانده قابل برداشت:")
+      // should populate balanceRial only, never amountRial/txType.
+      if (selectedMatch == null) {
+        return null;
       }
+      final match = selectedMatch;
+
+      final amount = _parsePositiveAmountDigits(match);
+      if (amount == null) return null;
+
+      final signPrefix = match.group(1) ?? '';
+      final signSuffix = match.group(3) ?? '';
+
+      // Fallback direction from inline +/- sign (e.g. Bank Melli `2,500,000- ریال`)
+      if (txType == null) {
+        if (signPrefix == '-' || signSuffix == '-') {
+          txType = TransactionType.debit;
+        } else if (signPrefix == '+' || signSuffix == '+') {
+          txType = TransactionType.credit;
+        }
+      }
+
+      // If unit is Toman, convert to Rial
+      final unitPart = text.substring(match.start, match.end).toLowerCase();
+      final isToman = unitPart.contains('تومان') ||
+          unitPart.contains('تومن') ||
+          unitPart.contains('toman');
+      final amountRial = isToman ? amount * 10 : amount;
+
+      return _TransactionInfo(
+        amountRial: amountRial,
+        txType: txType,
+      );
     }
 
-    // If unit is Toman, convert to Rial
-    final unitPart = text.substring(match.start, match.end).toLowerCase();
-    final isToman = unitPart.contains('تومان') ||
-        unitPart.contains('تومن') ||
-        unitPart.contains('toman');
-    final amountRial = isToman ? amount * 10 : amount;
+    // Tier 2: Unitless bank action/label amount (defaults to Rials in Iranian bank SMS),
+    // e.g. `برداشت2,200,000`, `انتقال:27,018,000-`, `خریداينترنتي:409,200-`, `سود سهام عدالت:10,599,733+`.
+    for (final m in _unitlessActionAmountRegex.allMatches(text)) {
+      if (_isPrecededByBalanceCue(text, m.start)) continue;
+      final rawDigits = m.group(2) ?? '';
+      if (_isLikelyPhoneDigits(rawDigits)) continue;
+      final amount = int.tryParse(rawDigits.replaceAll(',', ''));
+      if (amount == null || amount <= 0) continue;
 
-    return _TransactionInfo(
-      amountRial: amountRial,
-      txType: txType,
-    );
+      final signPrefix = m.group(1) ?? '';
+      final signSuffix = m.group(3) ?? '';
+      var resolvedTxType = txType;
+      if (resolvedTxType == null) {
+        if (signPrefix == '-' || signSuffix == '-') {
+          resolvedTxType = TransactionType.debit;
+        } else if (signPrefix == '+' || signSuffix == '+') {
+          resolvedTxType = TransactionType.credit;
+        }
+      }
+      if (resolvedTxType == null) continue;
+      return _TransactionInfo(
+        amountRial: amount,
+        txType: resolvedTxType,
+      );
+    }
+
+    // Tier 3: Unitless signed amount on its own token/line (defaults to Rials),
+    // e.g. `+250,000`, `-250,000`, `-39,913,104`, `435,000-`.
+    for (final m in _unitlessSignedAmountRegex.allMatches(text)) {
+      if (_isPrecededByBalanceCue(text, m.start)) continue;
+      final sign = m.group(1) ?? m.group(4) ?? '';
+      final rawDigits = m.group(2) ?? m.group(3) ?? '';
+      if (sign.isEmpty || rawDigits.isEmpty) continue;
+      if (_isLikelyPhoneDigits(rawDigits)) continue;
+      final amount = int.tryParse(rawDigits.replaceAll(',', ''));
+      if (amount == null || amount <= 0) continue;
+      return _TransactionInfo(
+        amountRial: amount,
+        txType: sign == '-' ? TransactionType.debit : TransactionType.credit,
+      );
+    }
+
+    return null;
   }
 
   int? _parseBalance(String text) {

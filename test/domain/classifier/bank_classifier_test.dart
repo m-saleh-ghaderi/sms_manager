@@ -861,5 +861,136 @@ https://dgka.me/gtsd''';
       expect(realDebit.balanceRial, 10000000);
       expect(realDebit.cardTail, '4532');
     });
+
+    test('parses all real unitless and signed Iranian bank SMS samples accurately', () {
+      // 1. Bank Keshavarzi (no space, no currency unit, trailing star, bki. ir)
+      const keshavarzi = '''
+برداشت2,200,000
+مانده183,862,174
+051001-12:13
+کارت1882*
+bki. ir''';
+      final r1 = classifier.classify(body: keshavarzi, senderAddress: '30001234');
+      expect(r1.categoryId, 'bank');
+      expect(r1.bankName, 'بانک کشاورزی');
+      expect(r1.txType, TransactionType.debit);
+      expect(r1.amountRial, 2200000);
+      expect(r1.balanceRial, 183862174);
+      expect(r1.cardTail, '1882');
+
+      // 2. Bank Melli transfer with trailing minus and no currency unit
+      const melliTransfer = '''
+بانك ملي ايران
+انتقال:27,018,000-
+حساب:94008
+مانده:70,119
+0930-16:51''';
+      final r2 = classifier.classify(body: melliTransfer, senderAddress: '983000999');
+      expect(r2.categoryId, 'bank');
+      expect(r2.bankName, 'بانک ملی');
+      expect(r2.txType, TransactionType.debit);
+      expect(r2.amountRial, 27018000);
+      expect(r2.balanceRial, 70119);
+
+      // 3. Leading + signed deposit without verb or currency unit
+      const signedCredit = '''
+10.5447112.9
++250,000 
+09/30_08:24
+مانده: 77,812,069''';
+      final r3 = classifier.classify(body: signedCredit, senderAddress: '30009999');
+      expect(r3.categoryId, 'bank');
+      expect(r3.txType, TransactionType.credit);
+      expect(r3.amountRial, 250000);
+      expect(r3.balanceRial, 77812069);
+
+      // 4. Trailing - signed debit without verb or currency unit
+      const trailingDebit = '''
+561079017913384221
+435,000-
+1405/9/25-8:36
+مانده:16,498,084''';
+      final r4 = classifier.classify(body: trailingDebit, senderAddress: '30009999');
+      expect(r4.categoryId, 'bank');
+      expect(r4.txType, TransactionType.debit);
+      expect(r4.amountRial, 435000);
+      expect(r4.balanceRial, 16498084);
+
+      // 5 & 6. Bank Melli dynamic password (OTP) messages must stay in otp
+      const melliOtp1 = '''
+بانك ملي
+603770*1882
+ انتقال به
+مبلغ 27,000,000
+رمز 2280338''';
+      expect(
+        classifier.classify(body: melliOtp1, senderAddress: 'BankMelli').categoryId,
+        'otp',
+      );
+
+      const melliOtp2 = '''
+بانك ملي
+خريد
+قبضينو 
+مبلغ 319,680
+رمز 3062615''';
+      expect(
+        classifier.classify(body: melliOtp2, senderAddress: 'BankMelli').categoryId,
+        'otp',
+      );
+
+      // 7 & 8. Masked account leading - debits
+      const maskedDebit1 = '''
+10.5447***.1
+-250,000 
+09/29_10:11
+مانده: 77,562,069''';
+      final r7 = classifier.classify(body: maskedDebit1, senderAddress: '30009999');
+      expect(r7.categoryId, 'bank');
+      expect(r7.txType, TransactionType.debit);
+      expect(r7.amountRial, 250000);
+      expect(r7.balanceRial, 77562069);
+
+      const maskedDebit2 = '''
+10.5**7179.1
+-39,913,104 
+09/21_13:00
+مانده: 91,700,069''';
+      final r8 = classifier.classify(body: maskedDebit2, senderAddress: '30009999');
+      expect(r8.categoryId, 'bank');
+      expect(r8.txType, TransactionType.debit);
+      expect(r8.amountRial, 39913104);
+      expect(r8.balanceRial, 91700069);
+
+      // 9. Bank Melli Justice Shares dividend with trailing +
+      const dividend = '''
+بانك ملي ايران
+سود سهام عدالت:10,599,733+
+حساب:94008
+مانده:27,088,119
+0927-01:43''';
+      final r9 = classifier.classify(body: dividend, senderAddress: '983000999');
+      expect(r9.categoryId, 'bank');
+      expect(r9.bankName, 'بانک ملی');
+      expect(r9.txType, TransactionType.credit);
+      expect(r9.amountRial, 10599733);
+      expect(r9.balanceRial, 27088119);
+
+      // 10. Bank Melli online purchase with joined spelling and trailing -
+      const onlinePurchase = '''
+بانك ملي ايران
+خريداينترنتي:409,200-
+حساب:94008
+مانده:16,808,066
+0925-14:32''';
+      final r10 = classifier.classify(body: onlinePurchase, senderAddress: '983000999');
+      expect(r10.categoryId, 'bank');
+      expect(r10.bankName, 'بانک ملی');
+      expect(r10.txType, TransactionType.debit);
+      expect(r10.amountRial, 409200);
+      expect(r10.balanceRial, 16808066);
+
+      expect(MessageSyncService.currentClassifierVersion, greaterThanOrEqualTo(6));
+    });
   });
 }

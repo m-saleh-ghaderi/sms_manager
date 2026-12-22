@@ -508,7 +508,9 @@ object SmsCategoryHelper {
             return false
         }
 
-        val actionPlusAmount = hasBankSpecificAction && hasAmount
+        val actionPlusAmount = (hasBankSpecificAction && hasAmount) ||
+            unitlessBankActionRegex.containsMatchIn(compactText) ||
+            unitlessBankActionRegex.containsMatchIn(spacedText)
         val cardPlusEvidence = hasCard && (hasAmount || hasBalance || hasActionVerb || hasCorePhrase)
         val coreOrLoanPlusMoney = (hasCorePhrase || hasLoanPhrase) && (hasAmount || hasBalance)
         return actionPlusAmount || hasStrongAccountBalance || cardPlusEvidence || coreOrLoanPlusMoney
@@ -564,8 +566,12 @@ object SmsCategoryHelper {
         "order", "bill", "travel", "government", "operator", "suspicious",
     )
 
+    private val unitlessBankActionRegex = Regex(
+        "(?:واریز|واريز|(?<!قابل\\s)برداشت|انتقال(?:\\s*وجه|\\s*به)?|سود(?:\\s+سهام(?:\\s+عدالت)?|\\s+سپرده)|variz|bardasht|deposit|withdraw)\\s*[:=\\-]?\\s*[+-]?\\s*(\\d{1,3}(?:,\\d{3})+|\\d{4,12})\\s*[+-]?(?![0-9,:/]|\\-\\d{1,2}:\\d{2})",
+        RegexOption.IGNORE_CASE,
+    )
     private val cardKeywordRegex = Regex(
-        "(?:\\b\\d{4,6}[-\\s*]*(?:\\*{2,6}|x{2,6})(?:[-\\s*]*(?:\\*{2,6}|x{2,6}))?[-\\s*]*(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})(?!\\d|[-\\s*]*[*x]{2,}|\\s*(?:ریال|ريال|تومان|تومن)))",
+        "(?:\\b\\d{4,6}[-\\s*]*(?:\\*{2,6}|x{2,6})(?:[-\\s*]*(?:\\*{2,6}|x{2,6}))?[-\\s*]*(\\d{4})\\b|(?:کارت|حساب)\\s*[:=]?\\s*\\*?(\\d{4})\\*?(?!\\d|[-\\s*]*[*x]{2,}|\\s*(?:ریال|ريال|تومان|تومن)))",
         RegexOption.IGNORE_CASE,
     )
     private val amountRegex = Regex(
@@ -719,7 +725,7 @@ object SmsCategoryHelper {
         "بانک تجارت", "همراه بانک تجارت", "حساب تجارت",
         "بانک سپه", "همراه بانک سپه", "حساب سپه",
         "بانک مسکن", "همراه بانک مسکن", "حساب مسکن",
-        "بانک کشاورزی", "همراه بانک کشاورزی", "حساب کشاورزی",
+        "بانک کشاورزی", "همراه بانک کشاورزی", "حساب کشاورزی", "bki.ir", "bki. ir",
         "بانک رفاه", "همراه بانک رفاه", "حساب رفاه",
         "بانک پاسارگاد", "همراه بانک پاسارگاد", "حساب پاسارگاد",
         "بانک پارسیان", "همراه بانک پارسیان", "حساب پارسیان",
